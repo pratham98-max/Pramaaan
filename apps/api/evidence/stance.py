@@ -46,6 +46,10 @@ _SUPPORT_MARKERS = (
     "आधिकारिक",
     "सही",
 )
+# Refute words in a verdict only; a news story may report a scam or an incorrect bill.
+_VERDICT_REFUTE_MARKERS = (*_REFUTE_MARKERS, "scam", "incorrect")
+# Ratings that are affirmative as a whole ("Partly true" and "Not confirmed" are not).
+_AFFIRMATIVE_RATINGS = frozenset((*_SUPPORT_MARKERS, "correct", "accurate"))
 # Negations/denials: a lexical check cannot tell what they negate.
 _DENIAL_CUES = frozenset(
     {
@@ -229,11 +233,14 @@ class LexicalStanceClassifier:
             return "supports"
 
         combined = f"{verdict_hint or ''} {evidence_text}"
-        if _markers_in(combined, _REFUTE_MARKERS):
+        if _markers_in(combined, _VERDICT_REFUTE_MARKERS):
             return "contradicts"
-        if _markers_in(combined, _SUPPORT_MARKERS) and overlap >= 0.25:
-            return "supports"
-        return "related"
+        # A fact-checker repeats the claim it checks, so only its rating can affirm it.
+        if source_type in ("factcheck_api", "rss"):
+            affirms = (verdict_hint or "").strip(" .!।").lower() in _AFFIRMATIVE_RATINGS
+        else:
+            affirms = bool(_markers_in(combined, _SUPPORT_MARKERS))
+        return "supports" if affirms and overlap >= 0.25 else "related"
 
 
 # (premise, hypothesis) -> probabilities of "entailment", "neutral" and "contradiction".

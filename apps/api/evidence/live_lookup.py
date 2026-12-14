@@ -355,11 +355,17 @@ async def lookup_allowlisted_news(
     return candidates
 
 
-def dedupe_candidates(candidates: list[EvidenceCandidate]) -> list[EvidenceCandidate]:
-    """Deduplicate by normalized URL: a live result beats a corpus copy, then similarity."""
+def is_rated_factcheck(cand: EvidenceCandidate) -> bool:
+    """A Google Fact Check result that carries the publisher's rating."""
+    return cand.source_type == "factcheck_api" and bool(cand.verdict_hint)
 
-    def rank(cand: EvidenceCandidate) -> tuple[bool, float]:
-        return cand.source_type != "corpus", cand.similarity
+
+def dedupe_candidates(candidates: list[EvidenceCandidate]) -> list[EvidenceCandidate]:
+    """Deduplicate by normalized URL: a rated fact-check wins, then live over corpus, then
+    similarity."""
+
+    def rank(cand: EvidenceCandidate) -> tuple[bool, bool, float]:
+        return is_rated_factcheck(cand), cand.source_type != "corpus", cand.similarity
 
     by_url: dict[str, EvidenceCandidate] = {}
     for cand in candidates:

@@ -25,6 +25,7 @@ from apps.api.evidence.claim_extract import extract_claims
 from apps.api.evidence.link_check import validate_evidence_url
 from apps.api.evidence.live_lookup import (
     dedupe_candidates,
+    is_rated_factcheck,
     lookup_allowlisted_news,
     lookup_allowlisted_rss,
     lookup_google_factcheck,
@@ -117,6 +118,7 @@ async def _gather_evidence(
     # similarity alone would push every live verdict out. At most three corpus matches follow.
     ranked = dedupe_candidates(candidates)
     live = [c for c in ranked if c.source_type != "corpus"]
+    live.sort(key=lambda c: not is_rated_factcheck(c))  # stable: the 5-item cut keeps ratings
     deduped = live + [c for c in ranked if c.source_type == "corpus"][:3]
     if not deduped:
         return [], []
