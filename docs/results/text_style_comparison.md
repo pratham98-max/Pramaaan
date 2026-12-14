@@ -2,10 +2,13 @@
 
 **XLM-RoBERTa wins on val (0.584), but its test macro-F1 is 0.584, below the 0.60 bar. It will not be wired into the app.**
 
-Trained on 10124 X-Fact claims in ar, de, es, id, it, ka, pl, pt, ro, sr, ta and tr, balanced 1:1 per
-(language, site). Val 1352 rows, test 2088 rows, seed 42. Chance is 0.50. Temperature is fitted on val.
+Trained on 10124 X-Fact claims in ar, de, es, id, it, ka, pl, pt, ro, sr, ta, tr,
+balanced 1:1 per (language, site). Val 1352 rows, test 2088 rows, seed 42.
+Chance is 0.50. Temperature is fitted on val.
+
 Rebuild: `python -m ml.text.prepare --xfact`, then `python -m ml.text.train --config
-ml/text/configs/style_xlmr.yaml` (or `style_muril.yaml`; add `--baseline-only` for TF-IDF).
+ml/text/configs/style_xlmr.yaml` (and `style_muril.yaml`; add `--baseline-only` for TF-IDF), then
+`python -m ml.text.compare`.
 
 | Metric | TF-IDF + LR | MuRIL | XLM-RoBERTa |
 |---|---|---|---|
@@ -19,7 +22,7 @@ ml/text/configs/style_xlmr.yaml` (or `style_muril.yaml`; add `--baseline-only` f
 
 ## Macro-F1 per language
 
-Several languages have very few rows (ar 18 test rows, de 28, sr 42), so their scores are noise.
+Some languages have very few test rows (ar 18, de 28, sr 42), so their scores are noise.
 
 | Lang | val rows | test rows | TF-IDF + LR val | MuRIL val | XLM-RoBERTa val | TF-IDF + LR test | MuRIL test | XLM-RoBERTa test |
 |---|---|---|---|---|---|---|---|---|
@@ -38,7 +41,7 @@ Several languages have very few rows (ar 18 test rows, de 28, sr 42), so their s
 
 ## Misleading recall on Hindi, Marathi and Bangla (X-Fact, never trained on)
 
-These sets have one credible claim in total, so only recall is reported. Read it next to the
+Credible claims in these sets: 1. So only recall is reported. Read it next to the
 "real claims flagged misleading" row above: a model that flags everything would score 1.0 here.
 
 | Lang | misleading rows | TF-IDF + LR | MuRIL | XLM-RoBERTa |
@@ -50,19 +53,22 @@ These sets have one credible claim in total, so only recall is reported. Read it
 
 ## Notes
 
-- MuRIL did not learn: its loss stayed at ln 2 (0.693) for all three epochs and it calls almost every
-  claim credible. A 32-row overfit check moved the loss down only slowly, so the training code runs.
-  No hyperparameters were tuned for any model. MuRIL covers Indian languages and English, while
-  11 of the 12 training languages are neither; that is a likely cause, not a tested one.
+- XLM-RoBERTa's overall test macro-F1 (0.594) is no better than TF-IDF's (0.595).
+- Each transformer was run once, at one untuned 3-epoch setting. These numbers do not show what
+  tuning would reach.
+- MuRIL did not learn: it calls almost every claim credible. It covers Indian languages and English,
+  while most training languages are neither; that is a likely cause, not a tested one.
 - No model comes near the 0.97 leak-stop line.
 - Tamil is the only Indic training language. Hindi's only X-Fact site is all false, and Marathi and
   Bangla have no X-Fact training split.
+- The result JSONs record `git_sha` 806247a, which predates `206d5cb`, the commit that added the
+  training code for these runs.
 
 ## Why the training data changed
 
 The first version trained on Zenodo 11408513 (hi, mr) and BanFakeNews-2.0 (bn) with X-Fact Tamil.
 In those sets "real" and "fake" are different genres. A character TF-IDF baseline before cleaning
-(random 80/20 split, from the design spec):
+(random 80/20 split, quoted from the design spec):
 
 | Data | Full text | Headline only |
 |---|---|---|
@@ -70,7 +76,7 @@ In those sets "real" and "fake" are different genres. A character TF-IDF baselin
 | Zenodo Marathi | 0.978 | 0.808 |
 | BanFakeNews-2.0 (content) | 0.827 | 0.748 |
 
-After removing fact-check words, MuRIL still scored 0.967 (hi) and 0.971 (mr) on test, above the 0.97
-stop line for Marathi: real Marathi rows were clickbait headlines, fake rows descriptions of videos
-and photos. Those result files are replaced by the X-Fact runs; they remain in git at commit
-`aa51c1c`. Their scores measured genre and must not be quoted as detection accuracy.
+After removing fact-check words, MuRIL still scored 0.967 (hi) and 0.971 (mr) on test, above
+the 0.97 stop line for Marathi: real Marathi rows were clickbait headlines, fake rows descriptions
+of videos and photos. Those result files are replaced by the X-Fact runs; they remain in git at
+commit `aa51c1c`. Their scores measured genre and must not be quoted as detection accuracy.

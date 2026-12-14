@@ -99,6 +99,14 @@ def _fake_recall_by_lang(records: list[TextRecord], preds: list[int]) -> dict[st
     return {lang: m["fake_recall"] for lang, m in by_lang.items()}
 
 
+def _xfact_support(records: list[TextRecord]) -> dict[str, list[int]]:
+    """``[credible, misleading]`` row counts per language."""
+    counts: dict[str, list[int]] = {}
+    for r in records:
+        counts.setdefault(r.lang, [0, 0])[r.label] += 1
+    return dict(sorted(counts.items()))
+
+
 def _mean_lang_f1(by_lang: dict[str, dict[str, Any]]) -> float:
     """Unweighted mean of the per-language macro-F1 scores (the model-selection metric)."""
     scores = [m["macro_f1"] for lang, m in by_lang.items() if lang != "overall"]
@@ -141,6 +149,7 @@ def run_baseline_experiment(
         "val_metrics_by_lang": val_res.metrics_by_lang,
         "metrics_by_lang": res.metrics_by_lang,
         "xfact_fake_recall": xfact_recall,
+        "xfact_support": _xfact_support(xfact_records or []),
     }
 
 
@@ -298,6 +307,7 @@ def run_transformer_training(
         "val_metrics_by_lang": val_by_lang,
         "metrics_by_lang": by_lang,
         "xfact_fake_recall": xfact_recall,
+        "xfact_support": _xfact_support(xfact_records or []),
     }
 
 
