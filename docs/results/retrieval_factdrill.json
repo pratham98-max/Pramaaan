@@ -1,0 +1,97 @@
+{
+  "note": "Optimistic: the indexed text (title + first 1000 characters of the investigation) may quote the claim. Claims are the fact-checker's wording, not real social-media posts. A hit on another publisher's fact-check of the same claim counts as a miss.",
+  "embedder": "multilingual-e5-base",
+  "docs": 22371,
+  "seed": 42,
+  "overall": {
+    "support": 2000,
+    "recall@1": 0.607,
+    "recall@5": 0.837
+  },
+  "per_language": {
+    "as": {
+      "support": 4,
+      "recall@1": 0.5,
+      "recall@5": 1.0
+    },
+    "bn": {
+      "support": 77,
+      "recall@1": 0.7662,
+      "recall@5": 0.9091
+    },
+    "en": {
+      "support": 789,
+      "recall@1": 0.4588,
+      "recall@5": 0.7719
+    },
+    "gu": {
+      "support": 96,
+      "recall@1": 0.7188,
+      "recall@5": 0.9062
+    },
+    "hi": {
+      "support": 462,
+      "recall@1": 0.5693,
+      "recall@5": 0.842
+    },
+    "ml": {
+      "support": 121,
+      "recall@1": 0.7934,
+      "recall@5": 0.9091
+    },
+    "mr": {
+      "support": 96,
+      "recall@1": 0.9167,
+      "recall@5": 0.9688
+    },
+    "my": {
+      "support": 12,
+      "recall@1": 0.5833,
+      "recall@5": 0.8333
+    },
+    "or": {
+      "support": 27,
+      "recall@1": 0.8148,
+      "recall@5": 0.8889
+    },
+    "pa": {
+      "support": 38,
+      "recall@1": 0.7632,
+      "recall@5": 0.8684
+    },
+    "si": {
+      "support": 24,
+      "recall@1": 0.75,
+      "recall@5": 0.875
+    },
+    "ta": {
+      "support": 120,
+      "recall@1": 0.8083,
+      "recall@5": 0.875
+    },
+    "te": {
+      "support": 86,
+      "recall@1": 0.7674,
+      "recall@5": 0.8953
+    },
+    "ur": {
+      "support": 48,
+      "recall@1": 0.75,
+      "recall@5": 0.875
+    }
+  },
+  "claim_start_quoted_in_article": 0.004,
+  "overall_claim_not_quoted": {
+    "support": 1992,
+    "recall@1": 0.6059,
+    "recall@5": 0.8368
+  },
+  "min_similarity": 0.8467,
+  "own_article_similarity_p5_p50_p95": [
+    0.8467,
+    0.8916,
+    0.9269
+  ],
+  "random_other_article_clears_min_similarity": 0.0105,
+  "best_other_article_clears_min_similarity": 0.969
+}

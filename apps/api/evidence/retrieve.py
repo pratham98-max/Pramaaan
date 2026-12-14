@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from retrieval.build_index import VectorIndex
 from retrieval.embed import TextEmbedder
@@ -26,15 +27,25 @@ class EvidenceCandidate:
 class LocalCorpusRetriever:
     """Retrieves top-k evidence candidates from a loaded VectorIndex."""
 
-    def __init__(self, index: VectorIndex, embedder: TextEmbedder) -> None:
+    def __init__(
+        self, index: VectorIndex, embedder: TextEmbedder, min_similarity: float = 0.50
+    ) -> None:
+        """`min_similarity` is the cut-off for corpus hits; it depends on the embedder."""
         self._index = index
         self._embedder = embedder
+        self.min_similarity = min_similarity
+
+    @property
+    def version(self) -> str:
+        """Embedder name reported in the API's model_versions."""
+        name = Path(self._embedder.model_name).name
+        return "hashing-char-ngram" if name == "hashing" else name
 
     def retrieve(self, query: str, top_k: int = 5) -> list[EvidenceCandidate]:
         """Search the local vector index for `query` and return EvidenceCandidates."""
         if not query.strip() or top_k <= 0 or not self._index.docs:
             return []
-        q_emb = self._embedder.encode([query])[0]
+        q_emb = self._embedder.encode_queries([query])[0]
         hits = self._index.search(q_emb, top_k=top_k)
         candidates: list[EvidenceCandidate] = []
         for doc, sim in hits:

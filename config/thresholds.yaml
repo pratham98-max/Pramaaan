@@ -36,3 +36,7 @@ limits:
     - "image/png"
     - "image/webp"
   fetch_timeout_seconds: 5
+
+retrieval:
+  # p5 of claim-to-own-article e5 cosine similarity (docs/results/retrieval_factdrill.json)
+  min_similarity: 0.8467

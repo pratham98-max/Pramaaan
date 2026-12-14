@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
@@ -11,6 +12,8 @@ from numpy.typing import NDArray
 
 class TextEmbedder(Protocol):
     """Protocol for dense L2-normalized text embedders."""
+
+    model_name: str
 
     @property
     def dim(self) -> int:
@@ -21,15 +24,28 @@ class TextEmbedder(Protocol):
         """Encode texts into L2-normalized float32 embeddings [N, dim]."""
         ...
 
+    def encode_queries(self, texts: list[str]) -> NDArray[np.float32]:
+        """Encode search queries (e5 treats them differently from documents)."""
+        ...
+
 
 class SentenceTransformerEmbedder:
     """Wrapper around LaBSE or multilingual-e5-base via sentence-transformers."""
 
     def __init__(self, model_name: str = "sentence-transformers/LaBSE") -> None:
-        from sentence_transformers import SentenceTransformer
+        from sentence_transformers import SentenceTransformer, models
 
         self.model_name = model_name
-        self._model: Any = SentenceTransformer(model_name)
+        self._model: Any
+        local = Path(model_name)
+        pooling_missing = local.is_dir() and not (local / "1_Pooling" / "config.json").exists()
+        if pooling_missing and "e5" in model_name.lower():
+            # The local e5 copy has no 1_Pooling folder. e5 is mean pooling + L2 norm.
+            word = models.Transformer(model_name, max_seq_length=512)
+            pool = models.Pooling(word.get_word_embedding_dimension(), pooling_mode="mean")
+            self._model = SentenceTransformer(modules=[word, pool, models.Normalize()])
+        else:
+            self._model = SentenceTransformer(model_name)
         self._dim = int(self._model.get_sentence_embedding_dimension())
 
     @property
@@ -37,17 +53,24 @@ class SentenceTransformerEmbedder:
         return self._dim
 
     def encode(self, texts: list[str]) -> NDArray[np.float32]:
-        """Encode strings using sentence-transformers with L2 normalization."""
+        """Encode documents using sentence-transformers with L2 normalization."""
+        return self._encode(texts, "passage: ")
+
+    def encode_queries(self, texts: list[str]) -> NDArray[np.float32]:
+        """Encode search queries; e5 expects the ``query: `` prefix."""
+        return self._encode(texts, "query: ")
+
+    def _encode(self, texts: list[str], prefix: str) -> NDArray[np.float32]:
         if "e5" in self.model_name.lower():
-            texts = [
-                f"passage: {t}" if not t.startswith(("query:", "passage:")) else t for t in texts
-            ]
+            texts = [t if t.startswith(("query:", "passage:")) else prefix + t for t in texts]
         embs = self._model.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
         return np.asarray(embs, dtype=np.float32)
 
 
 class HashingDenseEmbedder:
     """Lightweight deterministic char-ngram dense embedder for offline tests and CPU fallback."""
+
+    model_name = "hashing"
 
     def __init__(self, dim: int = 384) -> None:
         self._dim = dim
@@ -74,3 +97,7 @@ class HashingDenseEmbedder:
             if norm > 0.0:
                 mat[row_idx] /= norm
         return mat
+
+    def encode_queries(self, texts: list[str]) -> NDArray[np.float32]:
+        """Queries and documents are hashed the same way."""
+        return self.encode(texts)

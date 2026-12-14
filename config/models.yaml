@@ -13,7 +13,7 @@ consistency:
   mclip: "sentence-transformers/clip-ViT-B-32-multilingual-v1"
 
 retrieval:
-  embedder: "sentence-transformers/LaBSE"
+  embedder: "models/pretrained/multilingual-e5-base"
   stance_nli: "joeddav/xlm-roberta-large-xnli"
 
 llm:

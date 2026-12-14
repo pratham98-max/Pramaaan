@@ -7,3 +7,5 @@ black==24.10.0
 mypy==1.14.1
 types-PyYAML==6.0.12.20241230
 pip-audit==2.7.3
+faiss-cpu==1.16.1
+openpyxl==3.1.5

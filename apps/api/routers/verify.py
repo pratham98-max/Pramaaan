@@ -104,11 +104,12 @@ async def _gather_evidence(
     ev_batches: tuple[Any, ...] = await asyncio.gather(
         local_task, fc_task, news_task, rss_task, return_exceptions=True
     )
+    min_similarity = getattr(retriever, "min_similarity", 0.50)
     candidates: list[EvidenceCandidate] = []
     for batch in ev_batches:
         if isinstance(batch, list):
             for cand in batch:
-                if cand.source_type == "corpus" and cand.similarity < 0.50:
+                if cand.source_type == "corpus" and cand.similarity < min_similarity:
                     continue
                 candidates.append(cand)
 
@@ -465,7 +466,7 @@ async def verify_post(
             "pipeline": str(settings.models_config.get("version", "0.1.0")),
             "text": text_branch.model_name,
             "image": image_branch.model_name,
-            "retrieval": "hashing-char-ngram",
+            "retrieval": getattr(request.app.state.retriever, "version", "unknown"),
         },
         latency_ms=elapsed_ms,
         is_stub=False,

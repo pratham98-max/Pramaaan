@@ -62,12 +62,12 @@ class VectorIndex:
         order = np.argsort(-sims)[:k]
         return [(self.docs[int(idx)], float(sims[int(idx)])) for idx in order]
 
-    def save(self, index_dir: Path) -> Path:
+    def save(self, index_dir: Path, embedder_name: str = "hashing") -> Path:
         """Persist index vectors/FAISS file and doc metadata inside `index_dir`."""
         index_dir.mkdir(parents=True, exist_ok=True)
         write_corpus_jsonl(index_dir / "docs.jsonl", self.docs)
         np.savez_compressed(index_dir / "vectors.npz", embeddings=self.embeddings)
-        meta = {"backend": self.backend, "count": len(self.docs)}
+        meta = {"backend": self.backend, "count": len(self.docs), "embedder": embedder_name}
         if self._faiss_index is not None:
             import faiss
 
@@ -106,7 +106,7 @@ def build_index_from_corpus(
         else np.zeros((0, active_embedder.dim), dtype=np.float32)
     )
     index = VectorIndex(embs, docs)
-    index.save(index_dir)
+    index.save(index_dir, active_embedder.model_name)
     return index
 
 
