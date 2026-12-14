@@ -48,7 +48,7 @@
   "why.branch.consistency": "Consistency",
   "why.branch.metadata": "Metadata",
   "why.branch.retrieval": "Retrieval",
-  "why.highlightsTitle": "Highlighted text signals",
+  "why.highlightsTitle": "Highlighted text signals (experimental)",
   "why.highlightsLegendRisk": "Pushed toward misleading",
   "why.highlightsLegendSafe": "Pushed toward credible",
   "why.staleTitle": "Earlier visual appearance detected",

@@ -1,6 +1,6 @@
 # Writing-style model comparison (X-Fact cross-language claims)
 
-**XLM-RoBERTa wins on val (0.584), but its test macro-F1 is 0.584, below the 0.60 bar. It will not be wired into the app.**
+**XLM-RoBERTa wins on val (0.584), but its test macro-F1 is 0.584, below the 0.60 bar. The app shows it as experimental; it has no effect on the verdict.**
 
 Trained on 10124 X-Fact claims in ar, de, es, id, it, ka, pl, pt, ro, sr, ta, tr,
 balanced 1:1 per (language, site). Val 1352 rows, test 2088 rows, seed 42.

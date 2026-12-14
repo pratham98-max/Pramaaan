@@ -2,6 +2,7 @@
 version: "0.1.0-stub"
 
 text:
+  model_dir: "models/style_xlmr" # experimental: shown to the user, no weight in the verdict
   primary: "xlm-roberta-base"
   baseline: "bert-base-multilingual-cased"
   indic_optional: "google/muril-base-cased"

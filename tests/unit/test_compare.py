@@ -40,7 +40,7 @@ def test_doc_picks_winner_by_val_and_reads_counts_from_json() -> None:
         }
     )
     assert "XLM-RoBERTa wins on val (0.550)" in doc
-    assert "It will not be wired into the app" in doc
+    assert "it has no effect on the verdict" in doc
     assert "| Test real claims flagged misleading | 0.400 | 0.000 | 0.300 |" in doc
     assert "111 X-Fact claims in pt" in doc
     assert "| mr | 87 | 0.500 |" in doc

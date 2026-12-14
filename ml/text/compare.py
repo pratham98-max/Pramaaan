@@ -11,7 +11,7 @@ from ml.text.train import TrainConfig, _xfact_support
 
 RESULTS = Path("docs/results")
 MODELS = {"TF-IDF + LR": "baseline", "MuRIL": "muril", "XLM-RoBERTa": "xlmr"}
-BAR = 0.60  # below this test macro-F1 the model is not wired into the app
+BAR = 0.60  # below this test macro-F1 the model has no say in the verdict
 
 
 def _f(x: float) -> str:
@@ -39,7 +39,8 @@ def render(results: dict[str, dict[str, Any]]) -> str:
     if score < BAR:
         verdict = (
             f"{win} wins on val ({_f(w['val_mean_lang_f1'])}), but its test macro-F1 is "
-            f"{_f(score)}, below the {BAR:.2f} bar. It will not be wired into the app."
+            f"{_f(score)}, below the {BAR:.2f} bar. The app shows it as experimental; "
+            "it has no effect on the verdict."
         )
 
     def row(label: str, values: list[str]) -> list[Any]:

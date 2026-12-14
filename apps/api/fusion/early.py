@@ -71,7 +71,8 @@ def combine_branch_results(
     weighted_sum = 0.0
     total_w = 0.0
     components: list[tuple[float, float, str]] = [
-        (text_res.score, 0.35, text_res.status),
+        # Writing style is experimental (macro-F1 0.58, chance 0.50): shown, never scored.
+        (text_res.score, 0.0, text_res.status),
         (image_res.score, 0.15, image_res.status),
         (consistency_res.score, 0.15, consistency_res.status),
         (metadata_res.score, metadata_weight, metadata_res.status),
@@ -145,13 +146,6 @@ def combine_branch_results(
         flags.append("IMAGE_MANIPULATION")
         if mm_output is not None and mm_output.image_finding:
             details["IMAGE_MANIPULATION"] = mm_output.image_finding[:500]
-
-    if text_res.status == "ok":
-        suppressed_risk = (supports_cnt > 0 or allowlisted_source) and text_res.score > 0.25
-        if text_res.score <= 0.42 and not suppressed_risk:
-            flags.append("TEXT_RISK")
-        elif text_res.score >= 0.68:
-            flags.append("TEXT_CREDIBLE")
 
     prelim_score, _ = score_to_band(p_credible, insufficient_evidence=insufficient)
     if mm_output is not None:

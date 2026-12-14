@@ -73,7 +73,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db_engine = engine
     app.state.db_session_factory = session_factory
 
-    app.state.text_branch = TextBranch()
+    style_dir = settings.models_config.get("text", {}).get("model_dir", "models/style_xlmr")
+    app.state.text_branch = TextBranch(model_dir=Path(style_dir))
     app.state.image_branch = ImageBranch()
     app.state.consistency_branch = ConsistencyBranch()
     app.state.metadata_branch = MetadataBranch()

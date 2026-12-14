@@ -32,3 +32,50 @@ npm run build
 ```
 
 Load `apps/extension/dist` as an unpacked extension in `chrome://extensions`.
+
+## Models and evidence
+
+The API runs without any of this: with `models/` or `retrieval/index/` missing it falls back to a
+smoke-data text classifier and an empty evidence index.
+
+```bash
+pip install -r requirements-ml.txt   # for a GPU, install the CUDA build of torch 2.5.1
+```
+
+Put the base models in `models/pretrained/` (`xlm-roberta-base`, `multilingual-e5-base`; also
+`muril-base-cased` and `mDeBERTa-v3-base-mnli-xnli` to repeat the comparisons) and the datasets in
+`data/raw/` (`xfact/{all_languages,hi,mr,bn}/*.csv`, `factdrill/*.xlsx`). All of these are
+git-ignored. FactDrill states no licence: research use only, do not redistribute.
+
+```bash
+# 1. Prepare data
+python -m ml.text.prepare --xfact
+# 2. Train the writing-style model (writes models/style_xlmr and its calibration.json)
+python -m ml.text.train --config ml/text/configs/style_xlmr.yaml
+# Optional comparison: TF-IDF baseline, MuRIL, then the table
+python -m ml.text.train --config ml/text/configs/style_xlmr.yaml --baseline-only
+python -m ml.text.train --config ml/text/configs/style_muril.yaml
+python -m ml.text.compare
+# 3. Build the evidence index and measure it
+python -m retrieval.factdrill
+python -m ml.text.eval_evidence --retrieval
+python -m ml.text.eval_evidence --stance
+```
+
+`config/models.yaml` (`text.model_dir`, `retrieval.embedder`) says what the API loads; each
+response's `model_versions` says what actually ran.
+
+### What is measured, and what is not
+
+| Part | Measured | Meaning |
+|---|---|---|
+| Evidence search | Recall@5 0.837, Recall@1 0.607 ([results](docs/results/retrieval_factdrill.json)) | How often a claim's own fact-check is in the top 5 (or first) of 22,371 FactDrill documents. 2,000 sampled claims in the fact-checker's wording, so optimistic for real posts |
+| Agreement model (NLI) | **Gate failed** ([results](docs/results/stance_eval.json)) | It could not reliably tell whether a fact-check refutes a post, so it is not used. Matches are shown as "related" and do not change the verdict |
+| Writing-style model | **Weak**: macro-F1 0.58, chance 0.50 ([comparison](docs/results/text_style_comparison.md)) | Calls 33% of real test claims misleading, and is no better overall than TF-IDF. Shown as experimental with its highlighted words; **no effect on score, band or reasons** |
+| Marathi target | **Missed**: misleading recall 0.575, target 0.75 (same comparison) | 87 X-Fact claims, all misleading, so false alarms in Marathi are not measured |
+| Hindi / other language targets | **Not met or not measurable** | Hindi, Marathi and Bangla X-Fact data has almost no true claims, so no macro-F1 for them |
+| Final 0-100 score | **Not measured** | It comes from hand-set rules, not a trained or calibrated model |
+| Image checks, fusion | **Not measured on real data** | Files named `*_sample*`, `eval_summary.md` and `text_summary.md` in `docs/results/` are smoke tests on tiny or synthetic samples |
+
+Without a fact-check rating or a supporting news report, a post stays "uncertain" unless an image
+check flags it.
