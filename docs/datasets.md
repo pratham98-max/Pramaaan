@@ -40,8 +40,8 @@
 | **HinFakeNews** | Text | `hi` | `TBD (verify)` | Fake / Real | `TBD (verify repo licence)` | Domain bias toward political news |
 | **FactDrill** | Text, Retrieval, Fusion | 13 Indian langs (`hi, mr, ta, bn, en…`) | `TBD (verify)` | Fact-check verdicts | `TBD (verify academic licence)` | Fact-check article framing vs. raw social post style |
 | **Combined Indic Set (IEEE DataPort)** | Text | `mr, hi, ta, bn` + code-mixed | `TBD (verify)` | Fake / Real | `TBD — IEEE DataPort terms; check redistribution before use` | Requires explicit licence check (`PRD PS3`) |
-| **X-Fact** | Text | Multilingual (incl. `hi, bn, ta`) | `TBD (verify)` | Multi-way veracity | `TBD (verify GitHub/EMNLP licence)` | Sparse Marathi coverage |
-| **BanFakeNews** | Text | `bn` | `TBD (verify)` | Authentic / Fake | `TBD (verify Kaggle/paper licence)` | Class imbalance (authentic majority) |
+| **X-Fact** | Text | Multilingual (incl. `hi, bn, ta`) | `TBD (verify)` | Multi-way veracity | MIT (dataset card) | Sparse Marathi coverage |
+| **BanFakeNews** | Text | `bn` | `TBD (verify)` | Authentic / Fake | Apache-2.0 (BanFakeNews-2.0 dataset card) | Class imbalance (authentic majority) |
 | **IFND (translated)** | Text, Fusion | `en` $\rightarrow$ `mr/hi/ta/bn` | `TBD (verify)` | True / Fake | `TBD (verify)` | Translation artefacts |
 | **CASIA v2.0** | Image forensics (train) | N/A | `TBD (verify)` | Authentic / Tampered | Research-only (verify mirror) | High risk of JPEG compression shortcut overfitting |
 | **CASIA v1.0 / Columbia / COVER** | Image forensics (test) | N/A | `TBD (verify)` | Authentic / Tampered | Research-only | Cross-dataset drop expected; report honestly |
@@ -97,7 +97,9 @@ Written to `data/interim/text/` (git-ignored). Counts are `credible / misleading
 | X-Fact | `mr` | MIT | - | - | - | 0 / 87 |
 | X-Fact | `bn` | MIT | - | - | - | 1 / 567 |
 
-- Hindi and Marathi are headline-only with fact-check words removed. Other give-away words remain, so
-  in-domain scores on them are optimistic.
+- Hindi and Marathi are headline-only with fact-check words removed. Word-choice differences remain
+  (`गलत`, `साझा`, `नहीं`, `सामायिक`), so in-domain scores on them are optimistic.
+- Bangla was checked too: site and fact-check signatures that appeared on fake rows are removed, but
+  style and word differences remain (for example `ভুয়া`, `ব্রেকিং:`).
 - `test_xfact` has one credible row, so report misleading recall only.
 - X-Fact `partly true/misleading` counts as misleading here.

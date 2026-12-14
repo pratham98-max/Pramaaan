@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import random
+import re
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
@@ -16,9 +17,13 @@ from ml.text.dataset import TextRecord
 
 # Fact-check words that give away the Zenodo "fake" class (they are fact-check articles).
 CUES = {
-    "hi": "वायरल|दावा|दावे|फैक्ट|फ़ैक्ट|पड़ताल|फर्जी|फ़र्ज़ी|भ्रामक|झूठ|सच",
-    "mr": "व्हायरल|दावा|दाव्या|तथ्य|फॅक्ट|पडताळणी|खोट|खोटे|खोटा|खोटी|बनावट|दिशाभूल|सत्य",
+    "hi": "वायरल|दावा|दावे|दावों|तथ्य|झूठा|झूठे|झूठी|सच्चाई|फैक्ट|फ़ैक्ट|पड़ताल|फर्जी|फ़र्ज़ी|भ्रामक|झूठ|सच",
+    "mr": "व्हायरल|दावा|दाव्या|तथ्य|फॅक्ट|पडताळणी|खोट|खोटे|खोटा|खोटी|खोट्या|बनावट|दिशाभूल|सत्य",
 }
+# Satire and fact-check signatures that appear only on fake BanFakeNews headlines.
+BN_PHRASES = r"[|-]?\s*(?:Bengal Beats|দৈনিক মতিকণ্ঠ)|Fake News(?: Alert)?\s*:?|\*\*\*"
+BN_CUES = ["মতিকণ্ঠ", "Beats", "Fake", "ভুয়ো"]
+
 XFACT_LABELS = {
     "false": 1,
     "mostly false": 1,
@@ -43,7 +48,20 @@ def clean_headline(text: str, lang: str) -> str:
     text = unicodedata.normalize("NFC", text.replace("[]", "").replace("\r", "\n"))
     line = next((part for part in text.split("\n") if part.strip()), "")
     cues = unicodedata.normalize("NFC", CUES[lang]).split("|")
-    return " ".join(token for token in line.split() if not _is_cue(token, cues))
+    words = []
+    for token in line.split():
+        # "का?व्हायरल" is two words; the "?" stays with the first one.
+        parts = re.split(r"(?<=\?)", token)
+        words.append("".join(part for part in parts if not _is_cue(part, cues)))
+    return " ".join(word for word in words if word)
+
+
+def clean_bangla(text: str) -> str:
+    """Remove the source markers from a Bangla headline."""
+    text = re.sub(unicodedata.normalize("NFC", BN_PHRASES), " ", unicodedata.normalize("NFC", text))
+    cues = [unicodedata.normalize("NFC", c) for c in BN_CUES]
+    marker = unicodedata.normalize("NFC", "দেখুন:")  # without the colon it is an ordinary word
+    return " ".join(t for t in text.split() if t != marker and not _is_cue(t, cues))
 
 
 def load_zenodo_indic(zip_path: Path, lang: str) -> list[TextRecord]:
@@ -68,11 +86,13 @@ def _csv_rows(path: Path) -> Iterator[dict[str, str]]:
 def load_banfakenews(csv_path: Path) -> list[TextRecord]:
     """Bangla headlines; the source labels 1 = authentic, 0 = fake."""
     labels = {"1": 0, "0": 1}
-    return [
-        TextRecord(row["Headline"].strip(), "bn", labels[row["Label"].strip()], "banfakenews")
-        for row in _csv_rows(csv_path)
-        if row["Headline"].strip() and row["Label"].strip() in labels
-    ]
+    records = []
+    for row in _csv_rows(csv_path):
+        label = labels.get(row["Label"].strip())
+        text = clean_bangla(row["Headline"])
+        if text and label is not None:
+            records.append(TextRecord(text, "bn", label, "banfakenews"))
+    return records
 
 
 def load_xfact_claims(csv_path: Path, lang: str) -> list[TextRecord]:
@@ -94,7 +114,8 @@ def balance_and_split(
     labels: defaultdict[str, set[int]] = defaultdict(set)
     for r in records:
         text = " ".join(r.text.split())
-        key = text.casefold()
+        bare = "".join(c for c in text.casefold() if unicodedata.category(c)[0] not in "PS")
+        key = " ".join(bare.split())
         labels[key].add(r.label)
         unique.setdefault(key, TextRecord(text, r.lang, r.label, r.source))
 
