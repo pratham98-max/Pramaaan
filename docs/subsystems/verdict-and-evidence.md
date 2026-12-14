@@ -1,0 +1,80 @@
+---
+title: Verdict and evidence
+type: subsystem
+created: 2026-12-14
+updated: 2026-12-14
+sources:
+  - code: apps/api/routers/verify.py
+  - code: apps/api/fusion/early.py
+  - code: apps/api/evidence/stance.py
+  - code: apps/api/evidence/live_lookup.py
+  - code: apps/api/evidence/retrieve.py
+  - code: apps/api/evidence/reverse_image.py
+  - code: apps/api/core/lang.py
+  - code: config/thresholds.yaml
+verified_at: 0262f6e
+---
+
+# Verdict and evidence
+
+## The one rule
+
+Only a fact-checker's **rating** can move the verdict (`apps/api/evidence/stance.py:271`).
+News, unrated fact-check feeds and FactDrill matches are shown as "related". A reused (stale)
+image and the optional multimodal LLM are the only other things that can give a confident
+verdict; otherwise the result is "uncertain" (`apps/api/fusion/early.py:121`).
+
+This was decided by the user after measuring. Word overlap scored a death hoax 82 "credible"
+from two "admitted to hospital" headlines, and a ready-made NLI model failed its test
+(`docs/results/stance_eval.json`). Without `GOOGLE_FACTCHECK_API_KEY` nearly every post
+therefore reads "uncertain".
+
+> ⚠️ Do not let word matching or a news story return "supports" or "contradicts" again, even
+> though it looks like the obvious way to make the demo livelier. Both failures above came
+> from that.
+
+## How evidence is gathered
+
+The local index gets the **whole post**; the live lookups get one extracted sentence
+(`apps/api/routers/verify.py:83-93`).
+
+> ⚠️ Do not send the local index the one-sentence claim. Recall@5 falls from 0.84 to 0.52
+> (`docs/results/retrieval_factdrill.json`).
+
+Live results are listed first, rated ones ahead, then at most three corpus matches
+(`apps/api/routers/verify.py:118-123`).
+
+> ⚠️ Do not rank all candidates by similarity. Corpus similarities run higher than live ones
+> and pushed a live "False" rating out of the results.
+
+FactDrill matches are never judged (`apps/api/routers/verify.py:155`). Its cut-off,
+`retrieval.min_similarity`, was measured for e5 and does not reject near misses: matches are
+often about another story.
+
+If the post denies something the checked claim does not, a rating is not applied
+(`apps/api/evidence/stance.py:229`).
+
+> ⚠️ That check is one-way and misses Tamil suffix negation and the spelling "नही". A rating
+> for a similar but different claim can still set the verdict.
+
+## Other traps
+
+> ⚠️ The writing-style model has weight 0 (`apps/api/fusion/early.py:81`). It scored macro-F1
+> 0.58 on a balanced test (`docs/results/text_style_comparison.md`). Giving it weight needs a
+> better model and the user's approval.
+
+> ⚠️ Indian-language text must be split with `WORD_RE` (`apps/api/core/lang.py:13`). Python's
+> `\w` drops vowel signs and cuts words apart.
+
+> ⚠️ A stale image is flagged only when the post has a claimed date
+> (`apps/api/evidence/reverse_image.py:230`). Falling back to today flags every old photo.
+
+> ⚠️ `models/`, `retrieval/index/` and `data/raw/` are not in git. The app and tests fall back
+> without them, so a green test run does not show the real model or index working. Build
+> commands are in `README.md`.
+
+## History of the data
+
+The first Hindi and Marathi training set scored 0.97 to 0.99 because its "fake" items were
+fact-check articles and its "real" items ordinary news. Check any new text dataset with a
+simple baseline before training on it.
