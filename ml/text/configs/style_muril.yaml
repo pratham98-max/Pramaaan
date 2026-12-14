@@ -1,4 +1,4 @@
-# Writing-style classifier: MuRIL on bn, hi, mr, ta headlines and claims
+# Writing-style classifier: MuRIL on X-Fact claims, balanced per (language, site)
 lang: "multi"
 model_name: "models/pretrained/muril-base-cased"
 seed: 42
@@ -10,9 +10,9 @@ weight_decay: 0.01
 warmup_ratio: 0.1
 fp16: true
 use_class_weights: true
-train_path: "data/interim/text/train.jsonl"
-val_path: "data/interim/text/val.jsonl"
-test_path: "data/interim/text/test.jsonl"
-xfact_test_path: "data/interim/text/test_xfact.jsonl"
+train_path: "data/interim/text_xfact/train.jsonl"
+val_path: "data/interim/text_xfact/val.jsonl"
+test_path: "data/interim/text_xfact/test.jsonl"
+xfact_test_path: "data/interim/text_xfact/test_xfact.jsonl"
 output_dir: "models/style_muril"
 results_path: "docs/results/text_style_muril.json"

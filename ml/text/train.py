@@ -99,6 +99,12 @@ def _fake_recall_by_lang(records: list[TextRecord], preds: list[int]) -> dict[st
     return {lang: m["fake_recall"] for lang, m in by_lang.items()}
 
 
+def _mean_lang_f1(by_lang: dict[str, dict[str, Any]]) -> float:
+    """Unweighted mean of the per-language macro-F1 scores (the model-selection metric)."""
+    scores = [m["macro_f1"] for lang, m in by_lang.items() if lang != "overall"]
+    return round(sum(scores) / len(scores), 4)
+
+
 def run_baseline_experiment(
     config: TrainConfig,
     train_records: list[TextRecord],
@@ -119,6 +125,8 @@ def run_baseline_experiment(
         preds = [int(p >= 0.5) for p in baseline.scaler.predict_proba(logits)[:, 1]]
         xfact_recall = _fake_recall_by_lang(xfact_records, preds)
     return {
+        "val_mean_lang_f1": _mean_lang_f1(val_res.metrics_by_lang),
+        "test_mean_lang_f1": _mean_lang_f1(res.metrics_by_lang),
         "model": "tfidf-lr",
         "lang": config.lang,
         "seed": config.seed,
@@ -269,7 +277,13 @@ def run_transformer_training(
     if push_to_hub and config.hf_repo_id:
         trainer.push_to_hub(config.hf_repo_id)
 
+    val_by_lang = compute_per_language_metrics(
+        y_val, _preds(val_logits), [r.lang for r in val_records]
+    )
+    by_lang = compute_per_language_metrics(y_true, _preds(logits), [r.lang for r in report])
     return {
+        "val_mean_lang_f1": _mean_lang_f1(val_by_lang),
+        "test_mean_lang_f1": _mean_lang_f1(by_lang),
         "model": config.model_name,
         "lang": config.lang,
         "seed": config.seed,
@@ -281,12 +295,8 @@ def run_transformer_training(
         "temperature": round(scaler.temperature, 4),
         "ece_uncalibrated": compute_ece(raw_probs, y_true),
         "ece_calibrated": compute_ece(cal_probs, y_true),
-        "val_metrics_by_lang": compute_per_language_metrics(
-            y_val, _preds(val_logits), [r.lang for r in val_records]
-        ),
-        "metrics_by_lang": compute_per_language_metrics(
-            y_true, _preds(logits), [r.lang for r in report]
-        ),
+        "val_metrics_by_lang": val_by_lang,
+        "metrics_by_lang": by_lang,
         "xfact_fake_recall": xfact_recall,
     }
 

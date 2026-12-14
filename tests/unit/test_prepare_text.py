@@ -3,9 +3,11 @@ import zipfile
 from ml.text.dataset import TextRecord
 from ml.text.prepare import (
     balance_and_split,
+    balance_by_site,
     clean_headline,
     load_banfakenews,
     load_xfact_claims,
+    load_xfact_sites,
     load_zenodo_indic,
 )
 
@@ -66,3 +68,32 @@ def test_zenodo_label_from_folder_and_macosx_skipped(tmp_path):
         archive.writestr("__MACOSX/Hindi_fake_news/._a (1).txt", "junk")
     got = [(r.text, r.label) for r in load_zenodo_indic(p, "hi")]
     assert got == [("पहली खबर", 1), ("दूसरी खबर", 0)]
+
+
+def test_xfact_sites_keep_language_site_and_binary_label(tmp_path):
+    p = tmp_path / "x.csv"
+    p.write_text(
+        "language,site,claim,label\npt,a.com,um,mostly false\npt,a.com,dois,other\n",
+        encoding="utf-8",
+    )
+    assert load_xfact_sites(p) == [TextRecord("um", "pt", 1, "xfact:a.com")]
+
+
+def test_site_balance_drops_one_sided_groups_and_keeps_splits_apart():
+    def rows(tag: str, lang: str, site: str, real: int, fake: int) -> list[TextRecord]:
+        return [TextRecord(f"{tag} {site} real {i}", lang, 0, site) for i in range(real)] + [
+            TextRecord(f"{tag} {site} fake {i}", lang, 1, site) for i in range(fake)
+        ]
+
+    leaked = TextRecord("seen in train!", "pt", 1, "a")
+    out = balance_by_site(
+        {
+            "train": rows("t", "pt", "a", 3, 9) + rows("t", "hi", "b", 0, 5) + [leaked],
+            "val": rows("v", "pt", "a", 2, 4),
+            "test": rows("e", "pt", "a", 2, 2) + rows("e", "pt", "c", 4, 0) + [leaked],
+        }
+    )
+    for part, size in (("train", 3), ("val", 2), ("test", 2)):
+        assert [sum(r.label == label for r in out[part]) for label in (0, 1)] == [size, size]
+        assert {r.source for r in out[part]} == {"a"}
+    assert not {r.text for r in out["train"]} & {r.text for r in out["test"]}

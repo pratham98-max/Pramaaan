@@ -83,7 +83,7 @@ For binary text classification (`0 = credible`, `1 = misleading`), source labels
 
 ---
 
-## 6. Prepared Text Splits (`python -m ml.text.prepare`, seed 42)
+## 6. Zenodo/BanFakeNews Splits (`python -m ml.text.prepare`, seed 42; no longer used by the style model)
 
 Written to `data/interim/text/` (git-ignored). Counts are `credible / misleading` rows.
 
@@ -105,3 +105,26 @@ Written to `data/interim/text/` (git-ignored). Counts are `credible / misleading
   style and word differences remain (for example `ভুয়া`, `ব্রেকিং:`).
 - `test_xfact` has one credible row, so report misleading recall only.
 - X-Fact `partly true/misleading` counts as misleading here.
+
+---
+
+## 7. Style-Model Data (`python -m ml.text.prepare --xfact`, seed 42)
+
+**Decision (2026-12-14):** the writing-style model trains on X-Fact (MIT) claims, not on
+Zenodo/BanFakeNews. In those sets "real" and "fake" are different genres (news headlines against
+fact-check descriptions), so a high score measured genre, not credibility.
+
+- X-Fact's own `all_languages` train/dev/test splits; `ood` and `zeroshot` are not used.
+- Only (language, site) groups with both binary labels, balanced 1:1 inside each split, so neither
+  language nor site predicts the label. Duplicates and texts with both labels are dropped.
+- Written to `data/interim/text_xfact/`: train 10124, val 1352, test 2088 rows, in
+  ar, de, es, id, it, ka, pl, pt, ro, sr, ta, tr.
+- Hindi has no group with both labels (aajtak.in is all false), and Marathi and Bangla are not in
+  these splits. Tamil is the only Indic training language.
+- `test_xfact` holds all hi, mr and bn claims (2162 rows, one credible): misleading recall only.
+  Read it next to the false-alarm rate on the balanced test split, because a model that calls
+  everything misleading would score 100%.
+
+
+**Result:** XLM-RoBERTa won on val but its mean per-language test macro-F1 is 0.584, below the 0.60
+bar, so no style model is wired into the app. See `docs/results/text_style_comparison.md`.

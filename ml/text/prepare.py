@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import random
@@ -34,6 +35,7 @@ XFACT_LABELS = {
 
 RAW = Path("data/raw")
 OUT = Path("data/interim/text")
+XFACT_OUT = Path("data/interim/text_xfact")
 
 
 def _is_cue(token: str, cues: list[str]) -> bool:
@@ -106,24 +108,62 @@ def load_xfact_claims(csv_path: Path, lang: str) -> list[TextRecord]:
     return records
 
 
-def balance_and_split(
-    records: list[TextRecord], seed: int = 42, cap: int = 7500
-) -> dict[str, list[TextRecord]]:
-    """Deduplicate, balance both labels within each language, split 80/10/10."""
-    unique: dict[str, TextRecord] = {}
+def load_xfact_sites(csv_path: Path) -> list[TextRecord]:
+    """X-Fact binary claims of every language; ``source`` records the fact-checking site."""
+    records = []
+    for row in _csv_rows(csv_path):
+        label = XFACT_LABELS.get(row["label"].strip().lower())
+        claim = row["claim"].strip()
+        if claim and label is not None:
+            source = f"xfact:{row['site'].strip()}"
+            records.append(TextRecord(claim, row["language"].strip(), label, source))
+    return records
+
+
+def _dedupe(rows: list[tuple[str, TextRecord]]) -> list[tuple[str, TextRecord]]:
+    """Keep the first copy of each text; drop texts that carry both labels."""
+    unique: dict[str, tuple[str, TextRecord]] = {}
     labels: defaultdict[str, set[int]] = defaultdict(set)
-    for r in records:
+    for part, r in rows:
         text = " ".join(r.text.split())
         bare = "".join(c for c in text.casefold() if unicodedata.category(c)[0] not in "PS")
         key = " ".join(bare.split())
         labels[key].add(r.label)
-        unique.setdefault(key, TextRecord(text, r.lang, r.label, r.source))
+        unique.setdefault(key, (part, TextRecord(text, r.lang, r.label, r.source)))
+    return [row for key, row in unique.items() if len(labels[key]) == 1]
 
+
+def balance_by_site(
+    splits: dict[str, list[TextRecord]], seed: int = 42
+) -> dict[str, list[TextRecord]]:
+    """Balance labels 1:1 per (language, site) inside each given split.
+
+    Neither the language nor the site then predicts the label. Groups with one label vanish.
+    """
+    groups: defaultdict[tuple[str, str, str], tuple[list[TextRecord], list[TextRecord]]]
+    groups = defaultdict(lambda: ([], []))
+    for part, r in _dedupe([(part, r) for part, records in splits.items() for r in records]):
+        groups[part, r.lang, r.source][r.label].append(r)
+
+    rng = random.Random(seed)
+    out: dict[str, list[TextRecord]] = {part: [] for part in splits}
+    for key in sorted(groups):
+        size = min(len(g) for g in groups[key])
+        for group in groups[key]:
+            out[key[0]] += rng.sample(group, size)
+    for records in out.values():
+        rng.shuffle(records)
+    return out
+
+
+def balance_and_split(
+    records: list[TextRecord], seed: int = 42, cap: int = 7500
+) -> dict[str, list[TextRecord]]:
+    """Deduplicate, balance both labels within each language, split 80/10/10."""
     groups: defaultdict[str, tuple[list[TextRecord], list[TextRecord]]]
     groups = defaultdict(lambda: ([], []))
-    for key, r in unique.items():
-        if len(labels[key]) == 1:
-            groups[r.lang][r.label].append(r)
+    for _, r in _dedupe([("", r) for r in records]):
+        groups[r.lang][r.label].append(r)
 
     rng = random.Random(seed)
     out: dict[str, list[TextRecord]] = {"train": [], "val": [], "test": []}
@@ -140,13 +180,32 @@ def balance_and_split(
     return out
 
 
-def main() -> None:
+def _zenodo_splits() -> dict[str, list[TextRecord]]:
     pool = load_zenodo_indic(RAW / "zenodo_indic" / "Hindi_F&R_News.zip", "hi")
     pool += load_zenodo_indic(RAW / "zenodo_indic" / "Marathi_F&R_News.zip", "mr")
     pool += load_banfakenews(RAW / "banfakenews2" / "All60Kdataset.csv")
     for path in sorted((RAW / "xfact" / "ta").glob("*.csv")):
         pool += load_xfact_claims(path, "ta")
-    splits = balance_and_split(pool)
+    return balance_and_split(pool)
+
+
+def _xfact_splits() -> dict[str, list[TextRecord]]:
+    """X-Fact's own all-language train/dev/test splits (the ood/zeroshot files are not used)."""
+    folder = RAW / "xfact" / "all_languages"
+    names = {"train": "train", "val": "dev", "test": "test"}
+    return balance_by_site(
+        {
+            part: load_xfact_sites(folder / f"{name}-00000-of-00001.csv")
+            for part, name in names.items()
+        }
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--xfact", action="store_true", help="cross-language X-Fact claims")
+    xfact = parser.parse_args().xfact
+    splits = _xfact_splits() if xfact else _zenodo_splits()
     splits["test_xfact"] = [
         record
         for lang in ("hi", "mr", "bn")
@@ -154,9 +213,10 @@ def main() -> None:
         for record in load_xfact_claims(path, lang)
     ]
 
-    OUT.mkdir(parents=True, exist_ok=True)
+    out = XFACT_OUT if xfact else OUT
+    out.mkdir(parents=True, exist_ok=True)
     for name, records in splits.items():
-        with (OUT / f"{name}.jsonl").open("w", encoding="utf-8") as handle:
+        with (out / f"{name}.jsonl").open("w", encoding="utf-8") as handle:
             for r in records:
                 handle.write(json.dumps(asdict(r), ensure_ascii=False) + "\n")
         counts = sorted(Counter((r.lang, r.label) for r in records).items())
