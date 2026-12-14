@@ -80,3 +80,24 @@ For binary text classification (`0 = credible`, `1 = misleading`), source labels
 | **IEEE Indic Set** | `real`, `credible`, `0` | `fake`, `misleading`, `1` | — |
 | **X-Fact** | `true`, `mostly-true` | `false`, `mostly-false`, `pants-on-fire`, `half-true`, `partly-false` | `unverifiable`, `other`, `complicated/hard to categorize` |
 | **Pramaan Gold v1** | `credible`, `0` | `misleading`, `1` | `unverifiable` |
+
+---
+
+## 6. Prepared Text Splits (`python -m ml.text.prepare`, seed 42)
+
+Written to `data/interim/text/` (git-ignored). Counts are `credible / misleading` rows.
+
+| Source | Lang | Licence | train | val | test | `test_xfact` |
+|---|---|---|---|---|---|---|
+| Zenodo 11408513 | `hi` | CC-BY-4.0 | 5864 / 5864 | 733 / 733 | 733 / 733 | - |
+| Zenodo 11408513 | `mr` | CC-BY-4.0 | 556 / 556 | 70 / 70 | 70 / 70 | - |
+| BanFakeNews-2.0 | `bn` | Apache-2.0 | 6000 / 6000 | 750 / 750 | 750 / 750 | - |
+| X-Fact Tamil | `ta` | MIT | 308 / 308 | 38 / 38 | 39 / 39 | - |
+| X-Fact | `hi` | MIT | - | - | - | 0 / 1507 |
+| X-Fact | `mr` | MIT | - | - | - | 0 / 87 |
+| X-Fact | `bn` | MIT | - | - | - | 1 / 567 |
+
+- Hindi and Marathi are headline-only with fact-check words removed. Other give-away words remain, so
+  in-domain scores on them are optimistic.
+- `test_xfact` has one credible row, so report misleading recall only.
+- X-Fact `partly true/misleading` counts as misleading here.
