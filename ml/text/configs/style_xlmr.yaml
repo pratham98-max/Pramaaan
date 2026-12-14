@@ -1,0 +1,18 @@
+# Writing-style classifier: XLM-RoBERTa on bn, hi, mr, ta headlines and claims
+lang: "multi"
+model_name: "models/pretrained/xlm-roberta-base"
+seed: 42
+max_length: 128
+batch_size: 16
+learning_rate: 2.0e-5
+num_epochs: 3
+weight_decay: 0.01
+warmup_ratio: 0.1
+fp16: true
+use_class_weights: true
+train_path: "data/interim/text/train.jsonl"
+val_path: "data/interim/text/val.jsonl"
+test_path: "data/interim/text/test.jsonl"
+xfact_test_path: "data/interim/text/test_xfact.jsonl"
+output_dir: "models/style_xlmr"
+results_path: "docs/results/text_style_xlmr.json"

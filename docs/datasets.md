@@ -99,6 +99,8 @@ Written to `data/interim/text/` (git-ignored). Counts are `credible / misleading
 
 - Hindi and Marathi are headline-only with fact-check words removed. Word-choice differences remain
   (`गलत`, `साझा`, `नहीं`, `सामायिक`), so in-domain scores on them are optimistic.
+- A few `फ़ैक्ट` tokens glued to the previous word survive the cleaning (51 fake vs 0 real Hindi
+  headlines before balancing), which also inflates the Hindi score.
 - Bangla was checked too: site and fact-check signatures that appeared on fake rows are removed, but
   style and word differences remain (for example `ভুয়া`, `ব্রেকিং:`).
 - `test_xfact` has one credible row, so report misleading recall only.
