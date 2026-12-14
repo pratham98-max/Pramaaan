@@ -14,7 +14,6 @@ consistency:
 
 retrieval:
   embedder: "models/pretrained/multilingual-e5-base"
-  stance_nli: "joeddav/xlm-roberta-large-xnli"
 
 llm:
   enabled_by_default: false

@@ -141,15 +141,18 @@ async def _gather_evidence(
     retained: list[EvidenceCandidate] = []
     for cand in valid_candidates[:5]:
         ev_text = f"{cand.title} {cand.snippet}".strip()
+        # An unrated fact-check is shown, not judged (docs/results/stance_eval.json); word
+        # overlap would also drop matches written in another language than the post.
+        unrated = cand.source_type == "corpus" and cand.verdict_hint is None
         stance = (
-            stance_clf.classify(
+            "related"
+            if unrated or stance_clf is None
+            else stance_clf.classify(
                 query,
                 ev_text,
                 verdict_hint=cand.verdict_hint,
                 source_type=cand.source_type,
             )
-            if stance_clf is not None
-            else "related"
         )
         if stance == "unrelated":
             continue

@@ -86,6 +86,20 @@ REASON_TEMPLATES: dict[str, ReasonTemplate] = {
             "bn": "এই দাবিটি সম্পর্কে এখনো নির্ভরযোগ্য উৎস পাওয়া যায়নি।",
         },
     ),
+    "RELATED_FACTCHECKS": ReasonTemplate(
+        code="RELATED_FACTCHECKS",
+        icon="source",
+        messages={
+            "en": "We found related fact-checks. Read them before trusting this post.",
+            "mr": "आम्हाला संबंधित तथ्य-तपासण्या सापडल्या आहेत. या पोस्टवर विश्वास ठेवण्यापूर्वी त्या वाचा.",
+            "hi": "हमें इससे जुड़ी तथ्य-जांच मिली हैं। इस पोस्ट पर भरोसा करने से पहले उन्हें पढ़ें।",
+            "ta": (
+                "தொடர்புடைய உண்மைச் சரிபார்ப்புகள் கிடைத்துள்ளன. "
+                "இந்தப் பதிவை நம்புவதற்கு முன் அவற்றைப் படியுங்கள்."
+            ),
+            "bn": "আমরা সম্পর্কিত ফ্যাক্ট-চেক পেয়েছি। এই পোস্টটি বিশ্বাস করার আগে সেগুলো পড়ুন।",
+        },
+    ),
     "TEXT_RISK": ReasonTemplate(
         code="TEXT_RISK",
         icon="source",

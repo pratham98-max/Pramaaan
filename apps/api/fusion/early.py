@@ -57,16 +57,17 @@ def combine_branch_results(
         retrieval_score = min(0.95, 0.78 + 0.06 * supports_cnt)
         retrieval_weight = 0.35
         retrieval_summary = f"Supported by {supports_cnt} allowlisted source(s)"
-    elif related_cnt > 0 and not mm_cleared:
-        retrieval_score = 0.58
-        retrieval_weight = 0.30
-        retrieval_summary = f"Related context in {related_cnt} source(s)"
-    else:
+    else:  # "related" alone says nothing about the claim: scored like no evidence
         retrieval_score = 0.50
         retrieval_weight = 0.10
-        retrieval_summary = "No matching allowlisted evidence found"
+        retrieval_summary = (
+            f"Related context in {related_cnt} source(s), not judged"
+            if related_cnt > 0 and not mm_cleared
+            else "No matching allowlisted evidence found"
+        )
 
-    metadata_weight = 0.25 if (allowlisted_source and len(evidence) == 0) else 0.10
+    unjudged = supports_cnt + contradicts_cnt == 0
+    metadata_weight = 0.25 if (allowlisted_source and unjudged) else 0.10
     weighted_sum = 0.0
     total_w = 0.0
     components: list[tuple[float, float, str]] = [
@@ -111,9 +112,7 @@ def combine_branch_results(
         p_credible = min(p_credible, 0.30)
 
     insufficient = (
-        (len(evidence) == 0 or mm_cleared)
-        and not stale_result.stale_image_flag
-        and not mm_ai_or_morph
+        (unjudged or mm_cleared) and not stale_result.stale_image_flag and not mm_ai_or_morph
     )
 
     flags: list[str] = []
@@ -130,10 +129,11 @@ def combine_branch_results(
         flags.append("CONTRADICTING_SOURCES")
     elif supports_cnt > 0:
         flags.append("SUPPORTING_SOURCES")
-    elif len(evidence) == 0 or mm_cleared:
+    elif unjudged or mm_cleared:
         if allowlisted_source and not stale_result.stale_image_flag and not mm_ai_or_morph:
             flags.append("ALLOWLISTED_PUBLISHER")
-        flags.append("NO_SUPPORTING_SOURCES")
+        related_only = related_cnt > 0 and not mm_cleared
+        flags.append("RELATED_FACTCHECKS" if related_only else "NO_SUPPORTING_SOURCES")
 
     if (consistency_res.status == "ok" and consistency_res.features.get("low_clip_sim")) or (
         mm_mismatch

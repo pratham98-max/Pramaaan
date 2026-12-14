@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Protocol
+from collections.abc import Callable
+from typing import Protocol
 
 from apps.api.core.lang import WORD_RE
 from apps.api.schemas.verify import EvidenceStance
@@ -235,13 +236,42 @@ class LexicalStanceClassifier:
         return "related"
 
 
+# (premise, hypothesis) -> probabilities of "entailment", "neutral" and "contradiction".
+NLIScorer = Callable[[str, str], dict[str, float]]
+
+
+def _load_nli_scorer(model_name: str) -> NLIScorer:
+    import torch
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+    model = AutoModelForSequenceClassification.from_pretrained(model_name, local_files_only=True)
+    model.to(device).eval()
+    labels = [str(model.config.id2label[i]).lower() for i in range(model.config.num_labels)]
+
+    def score(premise: str, hypothesis: str) -> dict[str, float]:
+        with torch.inference_mode():
+            encoded = tokenizer(
+                premise, hypothesis, truncation=True, max_length=512, return_tensors="pt"
+            )
+            probs = model(**encoded.to(device)).logits[0].softmax(-1).tolist()
+        return dict(zip(labels, probs, strict=True))
+
+    return score
+
+
 class NLIStanceClassifier:
-    """Zero-shot NLI stance classifier wrapping joeddav/xlm-roberta-large-xnli."""
+    """Multilingual NLI: the evidence is the premise, the post's claim the hypothesis.
 
-    def __init__(self, model_name: str = "joeddav/xlm-roberta-large-xnli") -> None:
-        from transformers import pipeline
+    Not used by the API: it failed the gate in docs/results/stance_eval.json. Only
+    ``ml.text.eval_evidence --stance`` runs it.
+    """
 
-        self._pipe: Any = pipeline("zero-shot-classification", model=model_name)
+    def __init__(self, model_name: str, scorer: NLIScorer | None = None) -> None:
+        """Load the local model in `model_name`, unless a `scorer` is given."""
+        self._scorer = scorer or _load_nli_scorer(model_name)
+        self._lexical = LexicalStanceClassifier()
 
     def classify(
         self,
@@ -250,13 +280,24 @@ class NLIStanceClassifier:
         verdict_hint: str | None = None,
         source_type: str = "corpus",
     ) -> EvidenceStance:
-        """Classify claim vs evidence using multilingual XNLI entailment."""
-        del verdict_hint, source_type
-        labels = ["supports the claim", "contradicts the claim", "unrelated to the claim"]
-        out = self._pipe(evidence_text, candidate_labels=labels, hypothesis_template="{}: " + claim)
-        top_label = str(out["labels"][0])
-        if "supports" in top_label:
-            return "supports"
-        if "contradicts" in top_label:
+        """Predict stance; live news that shares no words with the claim stays unrelated."""
+        if (
+            source_type in ("news_api", "rss")
+            and self._lexical.classify(claim, evidence_text, verdict_hint, source_type)
+            == "unrelated"
+        ):
+            return "unrelated"
+        scores = self._scorer(evidence_text, claim)
+        # A matched fact-check's premise is the claim it checked, so entailing it repeats it.
+        if (
+            source_type == "factcheck_api"
+            and verdict_hint
+            and _markers_in(verdict_hint, _REFUTE_MARKERS)
+            and scores["entailment"] >= 0.5
+        ):
             return "contradicts"
-        return "unrelated"
+        if scores["contradiction"] >= 0.5:
+            return "contradicts"
+        if scores["entailment"] >= 0.5:
+            return "supports"
+        return "related"

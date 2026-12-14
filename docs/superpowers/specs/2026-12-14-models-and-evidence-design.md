@@ -125,3 +125,23 @@ Hyperparameters, script names, index type, how the converters are organised.
 ## Later, if time allows
 
 A small hand-labelled Marathi set scraped from fact-checkers (the guide suggested it); a user study.
+
+## Agreement checking: measured, gate failed, not used (2026-12-14)
+
+This replaces "Judge agreement with a ready-made multilingual NLI model" in step 2.
+`python -m ml.text.eval_evidence --stance` ran `mDeBERTa-v3-base-mnli-xnli`
+(`docs/results/stance_eval.json`):
+
+| Check | Needed | Measured |
+|---|---|---|
+| Hand-written pairs (30, hi/mr/en) | - | 26 correct |
+| Post denying a claim judged "supports" | 0 | 0 of 9 |
+| Fact-check of a similar event elsewhere judged "contradicts" | 0 | 4 of 6 |
+| FactDrill claim / own article judged "contradicts" (300, best premise) | >= 70% | 12.7% |
+| FactDrill claim / own article judged "supports" | <= 5% | 5.0% |
+
+**Decision (user):** matched FactDrill fact-checks are shown as "related" and never judged; the NLI
+model is not used at run time. Evidence that is only "related" is scored like no evidence: the band
+is "uncertain" and the reason shown is "We found related fact-checks. Read them before trusting this
+post." Image flags are unaffected. So FactDrill search finds reading material; it does not decide
+the verdict, which changes "Evidence search ... decides the verdict" above.

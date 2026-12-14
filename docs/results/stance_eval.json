@@ -1,0 +1,352 @@
+{
+  "model": "mDeBERTa-v3-base-mnli-xnli",
+  "seed": 42,
+  "used_by_api": false,
+  "decision": "Gate failed. The API does not use this model; matched fact-checks are shown as related and not judged.",
+  "verdict": {
+    "best_premise": "investigation_head600",
+    "checks": {
+      "no_denial_judged_supports": true,
+      "no_other_event_judged_contradicts": false,
+      "own_article_contradicts_at_least_70pct": false,
+      "own_article_supports_at_most_5pct": true
+    },
+    "passed": false
+  },
+  "pairs": {
+    "support": 30,
+    "accuracy": 0.8667,
+    "per_kind": {
+      "denial": {
+        "support": 9,
+        "correct": 9
+      },
+      "other_event": {
+        "support": 6,
+        "correct": 2
+      },
+      "refute": {
+        "support": 3,
+        "correct": 3
+      },
+      "same": {
+        "support": 9,
+        "correct": 9
+      },
+      "topic": {
+        "support": 3,
+        "correct": 3
+      }
+    },
+    "per_language": {
+      "en": {
+        "support": 10,
+        "correct": 8
+      },
+      "hi": {
+        "support": 10,
+        "correct": 9
+      },
+      "mr": {
+        "support": 10,
+        "correct": 9
+      }
+    },
+    "denial_judged_supports": 0,
+    "other_event_judged_contradicts": 4,
+    "misses": [
+      {
+        "lang": "en",
+        "kind": "other_event",
+        "claim": "A bridge collapsed in Pune this morning after heavy rain.",
+        "evidence": "Old video of bridge collapse shared again. The video shows a bridge that collapsed in Kolkata in 2016, not a recent incident.",
+        "expected": "related",
+        "predicted": "contradicts"
+      },
+      {
+        "lang": "en",
+        "kind": "other_event",
+        "claim": "Floods have submerged the roads of Mumbai this week.",
+        "evidence": "Fact check: these flood pictures are from Chennai. The photographs show waterlogged roads in Chennai during the December 2015 floods.",
+        "expected": "related",
+        "predicted": "contradicts"
+      },
+      {
+        "lang": "hi",
+        "kind": "other_event",
+        "claim": "इस हफ्ते दिल्ली की सड़कें बाढ़ के पानी में डूब गई हैं।",
+        "evidence": "फैक्ट चेक: बाढ़ की ये तस्वीरें चेन्नई की हैं। तस्वीरों में दिसंबर 2015 की बाढ़ के दौरान चेन्नई की पानी से भरी सड़कें दिख रही हैं।",
+        "expected": "related",
+        "predicted": "contradicts"
+      },
+      {
+        "lang": "mr",
+        "kind": "other_event",
+        "claim": "या आठवड्यात मुंबईतील रस्ते पुराच्या पाण्याखाली गेले आहेत.",
+        "evidence": "फॅक्ट चेक: पुराची ही छायाचित्रे चेन्नईची आहेत. छायाचित्रांमध्ये डिसेंबर 2015 च्या पुरातील चेन्नईचे पाण्याखाली गेलेले रस्ते दिसतात.",
+        "expected": "related",
+        "predicted": "contradicts"
+      }
+    ]
+  },
+  "factdrill_own_article": {
+    "support": 300,
+    "premises": {
+      "investigation_head600": {
+        "contradicts": 0.1267,
+        "supports": 0.05,
+        "related": 0.8233,
+        "per_language": {
+          "bn": {
+            "support": 10,
+            "contradicts": 0.0,
+            "supports": 0.2,
+            "related": 0.8
+          },
+          "en": {
+            "support": 121,
+            "contradicts": 0.0909,
+            "supports": 0.0496,
+            "related": 0.8595
+          },
+          "gu": {
+            "support": 19,
+            "contradicts": 0.2105,
+            "supports": 0.0,
+            "related": 0.7895
+          },
+          "hi": {
+            "support": 74,
+            "contradicts": 0.1757,
+            "supports": 0.0676,
+            "related": 0.7568
+          },
+          "ml": {
+            "support": 21,
+            "contradicts": 0.1429,
+            "supports": 0.0,
+            "related": 0.8571
+          },
+          "mr": {
+            "support": 7,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "my": {
+            "support": 4,
+            "contradicts": 0.25,
+            "supports": 0.0,
+            "related": 0.75
+          },
+          "or": {
+            "support": 3,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "pa": {
+            "support": 5,
+            "contradicts": 0.0,
+            "supports": 0.4,
+            "related": 0.6
+          },
+          "si": {
+            "support": 4,
+            "contradicts": 0.25,
+            "supports": 0.0,
+            "related": 0.75
+          },
+          "ta": {
+            "support": 17,
+            "contradicts": 0.2353,
+            "supports": 0.0,
+            "related": 0.7647
+          },
+          "te": {
+            "support": 10,
+            "contradicts": 0.1,
+            "supports": 0.0,
+            "related": 0.9
+          },
+          "ur": {
+            "support": 5,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          }
+        }
+      },
+      "investigation_tail600": {
+        "contradicts": 0.0733,
+        "supports": 0.0433,
+        "related": 0.8833,
+        "per_language": {
+          "bn": {
+            "support": 10,
+            "contradicts": 0.3,
+            "supports": 0.0,
+            "related": 0.7
+          },
+          "en": {
+            "support": 121,
+            "contradicts": 0.0826,
+            "supports": 0.0083,
+            "related": 0.9091
+          },
+          "gu": {
+            "support": 19,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "hi": {
+            "support": 74,
+            "contradicts": 0.0811,
+            "supports": 0.1081,
+            "related": 0.8108
+          },
+          "ml": {
+            "support": 21,
+            "contradicts": 0.0476,
+            "supports": 0.0952,
+            "related": 0.8571
+          },
+          "mr": {
+            "support": 7,
+            "contradicts": 0.0,
+            "supports": 0.2857,
+            "related": 0.7143
+          },
+          "my": {
+            "support": 4,
+            "contradicts": 0.25,
+            "supports": 0.0,
+            "related": 0.75
+          },
+          "or": {
+            "support": 3,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "pa": {
+            "support": 5,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "si": {
+            "support": 4,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "ta": {
+            "support": 17,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "te": {
+            "support": 10,
+            "contradicts": 0.1,
+            "supports": 0.0,
+            "related": 0.9
+          },
+          "ur": {
+            "support": 5,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          }
+        }
+      },
+      "text400": {
+        "contradicts": 0.1067,
+        "supports": 0.03,
+        "related": 0.8633,
+        "per_language": {
+          "bn": {
+            "support": 10,
+            "contradicts": 0.1,
+            "supports": 0.0,
+            "related": 0.9
+          },
+          "en": {
+            "support": 121,
+            "contradicts": 0.0826,
+            "supports": 0.0248,
+            "related": 0.8926
+          },
+          "gu": {
+            "support": 19,
+            "contradicts": 0.2105,
+            "supports": 0.0,
+            "related": 0.7895
+          },
+          "hi": {
+            "support": 74,
+            "contradicts": 0.0946,
+            "supports": 0.0811,
+            "related": 0.8243
+          },
+          "ml": {
+            "support": 21,
+            "contradicts": 0.1429,
+            "supports": 0.0,
+            "related": 0.8571
+          },
+          "mr": {
+            "support": 7,
+            "contradicts": 0.1429,
+            "supports": 0.0,
+            "related": 0.8571
+          },
+          "my": {
+            "support": 4,
+            "contradicts": 0.25,
+            "supports": 0.0,
+            "related": 0.75
+          },
+          "or": {
+            "support": 3,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "pa": {
+            "support": 5,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          },
+          "si": {
+            "support": 4,
+            "contradicts": 0.25,
+            "supports": 0.0,
+            "related": 0.75
+          },
+          "ta": {
+            "support": 17,
+            "contradicts": 0.1176,
+            "supports": 0.0,
+            "related": 0.8824
+          },
+          "te": {
+            "support": 10,
+            "contradicts": 0.2,
+            "supports": 0.0,
+            "related": 0.8
+          },
+          "ur": {
+            "support": 5,
+            "contradicts": 0.0,
+            "supports": 0.0,
+            "related": 1.0
+          }
+        }
+      }
+    }
+  }
+}
