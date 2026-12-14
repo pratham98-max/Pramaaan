@@ -42,19 +42,20 @@ def load_retriever(index_dir: Path, min_similarity: float) -> LocalCorpusRetriev
     """
     has_index = (index_dir / "docs.jsonl").exists() and (index_dir / "vectors.npz").exists()
     meta_path = index_dir / "index_meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    name = str(meta.get("embedder", "hashing"))
-    if has_index and name != "hashing":
-        try:
+    name = "unknown"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        name = str(meta.get("embedder", "hashing"))
+        if has_index and name != "hashing":
             # A missing folder would make sentence-transformers try a download.
             if not Path(name).is_dir():
                 raise FileNotFoundError(name)
             return LocalCorpusRetriever(
                 VectorIndex.load(index_dir), SentenceTransformerEmbedder(name), min_similarity
             )
-        except Exception as exc:  # start with the fallback rather than not at all
-            logger.warning("evidence index disabled, embedder %s unavailable: %s", name, exc)
-            has_index = False  # its vectors cannot be searched with another embedder
+    except Exception as exc:  # start with the fallback rather than not at all
+        logger.warning("evidence index not loaded (embedder: %s): %s", name, exc)
+        has_index = False  # its vectors cannot be searched with another embedder
     embedder = HashingDenseEmbedder()
     if has_index:
         return LocalCorpusRetriever(VectorIndex.load(index_dir), embedder)

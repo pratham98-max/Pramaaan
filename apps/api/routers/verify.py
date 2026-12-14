@@ -89,7 +89,7 @@ async def _gather_evidence(
     skip_link_http = bool(getattr(request.app.state, "skip_link_http_check", False))
 
     local_task = (
-        asyncio.to_thread(retriever.retrieve, query, 5)
+        asyncio.to_thread(retriever.retrieve, text, 5)
         if retriever is not None
         else asyncio.sleep(0, result=[])
     )

@@ -59,7 +59,7 @@ def read_factdrill(
                 reasons["blank row"] += 1
                 continue
             # factchecker_modified keeps the fact-check in article_link; its `link` is the post.
-            url = row.get("article_link") or row.get("link", "")
+            url = row.get("article_link" if "article_link" in header else "link", "")
             title, body = row.get("title", ""), row.get("investigation", "")[:1000]
             if not url.startswith("http"):
                 reasons["no link"] += 1

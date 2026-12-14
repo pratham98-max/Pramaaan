@@ -1,15 +1,20 @@
 """FactDrill loading, e5 prefixes and the retriever fallback."""
 
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import numpy as np
 import openpyxl
+import pytest
 
 from apps.api.main import load_retriever
-from retrieval.build_corpus import CorpusDoc
+from apps.api.routers.verify import _gather_evidence
+from retrieval.build_corpus import CorpusDoc, load_corpus_jsonl, write_corpus_jsonl
 from retrieval.build_index import VectorIndex
+from retrieval.build_index import main as build_index_main
 from retrieval.embed import HashingDenseEmbedder, SentenceTransformerEmbedder
 from retrieval.factdrill import load_factdrill
 
@@ -71,3 +76,50 @@ def test_hashing_index_still_loads(tmp_path: Path) -> None:
     embs = HashingDenseEmbedder().encode(["flood photo"])
     VectorIndex(embs, [doc]).save(tmp_path, "hashing")
     assert load_retriever(tmp_path, 0.8).retrieve("flood photo")[0].doc_id == "d1"
+
+
+def test_article_link_header_never_falls_back_to_link(tmp_path: Path) -> None:
+    _save(
+        tmp_path / "factchecker_modified.xlsx",
+        ["article_link", "claim", "investigation", "link"],
+        [None, "C", "I", "https://twitter.com/p"],
+    )
+    assert load_factdrill(tmp_path) == ([], [])
+
+
+def test_corrupt_index_meta_falls_back_to_empty_index(tmp_path: Path) -> None:
+    doc = CorpusDoc("d1", "s", "https://a.in/x", "en", "t", "t", "unknown")
+    VectorIndex(np.ones((1, 768), dtype=np.float32), [doc]).save(tmp_path, "models/x")
+    (tmp_path / "index_meta.json").write_text("{not json", encoding="utf-8")
+    assert load_retriever(tmp_path, 0.8).retrieve("anything") == []
+
+
+def test_default_build_does_not_overwrite_a_model_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus = tmp_path / "corpus.jsonl"
+    write_corpus_jsonl(corpus, [CorpusDoc("d1", "s", "https://a.in/x", "en", "t", "t", "x")])
+    VectorIndex(np.ones((1, 768), dtype=np.float32), load_corpus_jsonl(corpus)).save(
+        tmp_path, "models/e5"
+    )
+    before = (tmp_path / "vectors.npz").read_bytes()
+    argv = ["build_index", "--corpus", str(corpus), "--out-dir", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit, match="models/e5"):
+        build_index_main()
+    assert (tmp_path / "vectors.npz").read_bytes() == before
+    monkeypatch.setattr(sys, "argv", [*argv, "--model", "hashing"])
+    build_index_main()
+    assert json.loads((tmp_path / "index_meta.json").read_text())["embedder"] == "hashing"
+
+
+@pytest.mark.asyncio
+async def test_local_retriever_gets_the_full_post_text() -> None:
+    seen: list[str] = []
+    retriever = SimpleNamespace(retrieve=lambda query, top_k: seen.append(query) or [])
+    empty = httpx.MockTransport(lambda _req: httpx.Response(200, json={}))
+    state = SimpleNamespace(retriever=retriever, factcheck_transport=empty, news_transport=empty)
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+    text = "Flood in Pune today. Schools closed for 3 days, officials announced."
+    await _gather_evidence(request=request, claims=["Schools closed"], lang="en", text=text)
+    assert seen == [text]

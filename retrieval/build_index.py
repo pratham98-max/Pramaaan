@@ -117,10 +117,22 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=Path("retrieval/index"))
     parser.add_argument(
         "--model",
-        default="hashing",
-        help="Embedder: 'hashing' (CPU smoke) or HF model name (e.g. sentence-transformers/LaBSE)",
+        help="Embedder: 'hashing' (default, CPU smoke) or a model folder / HF model name",
     )
     args = parser.parse_args()
+    meta_path = args.out_dir / "index_meta.json"
+    if args.model is None:
+        built_with = "hashing"
+        if meta_path.exists():
+            built_with = json.loads(meta_path.read_text(encoding="utf-8")).get(
+                "embedder", "hashing"
+            )
+        if built_with != "hashing":
+            raise SystemExit(
+                f"{args.out_dir} was built with {built_with}; not overwriting it with hashing. "
+                "Rebuild with `python -m retrieval.factdrill`, or pass --model hashing."
+            )
+        args.model = "hashing"
 
     embedder: TextEmbedder = (
         HashingDenseEmbedder()
