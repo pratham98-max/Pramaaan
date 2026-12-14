@@ -25,6 +25,9 @@ def explain_text_shap(
 ) -> list[TokenHighlight]:
     """Compute signed token attributions via single-token occlusion Shapley deltas.
 
+    Only the first `max_tokens` words get an attribution; the rest stay in the base text and in
+    every masked variant, so each delta reflects the dropped word alone.
+
     Positive weights indicate tokens pushing toward `credible`; negative weights indicate
     tokens pushing toward `misleading`.
     """
@@ -32,13 +35,12 @@ def explain_text_shap(
     if not spans:
         return []
 
-    spans = spans[:max_tokens]
-    base_prob = float(predict_credible_prob(text))
+    words = [s[0] for s in spans]
+    base_prob = float(predict_credible_prob(" ".join(words)))
 
     raw_deltas: list[tuple[str, int, int, float]] = []
-    for idx, (tok, start, end) in enumerate(spans):
-        masked_tokens = [s[0] for j, s in enumerate(spans) if j != idx]
-        masked_text = " ".join(masked_tokens)
+    for idx, (tok, start, end) in enumerate(spans[:max_tokens]):
+        masked_text = " ".join(words[:idx] + words[idx + 1 :])
         masked_prob = float(predict_credible_prob(masked_text))
         # Removing a credible-supporting token lowers P(credible) -> positive delta.
         delta = base_prob - masked_prob
