@@ -356,11 +356,15 @@ async def lookup_allowlisted_news(
 
 
 def dedupe_candidates(candidates: list[EvidenceCandidate]) -> list[EvidenceCandidate]:
-    """Deduplicate evidence candidates by normalized URL, retaining highest similarity."""
+    """Deduplicate by normalized URL: a live result beats a corpus copy, then similarity."""
+
+    def rank(cand: EvidenceCandidate) -> tuple[bool, float]:
+        return cand.source_type != "corpus", cand.similarity
+
     by_url: dict[str, EvidenceCandidate] = {}
     for cand in candidates:
         norm = strip_tracking_params(cand.url)
         existing = by_url.get(norm)
-        if existing is None or cand.similarity > existing.similarity:
+        if existing is None or rank(cand) > rank(existing):
             by_url[norm] = cand
     return sorted(by_url.values(), key=lambda c: c.similarity, reverse=True)
