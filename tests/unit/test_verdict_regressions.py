@@ -44,13 +44,13 @@ def test_news_with_denial_or_refute_words_is_not_a_verdict(claim: str, evidence:
         assert stance == "related"
 
 
-def test_fact_check_calling_claim_untrue_contradicts() -> None:
+def test_unrated_fact_check_wording_does_not_judge() -> None:
     stance = LexicalStanceClassifier().classify(
         "Vaccine causes infertility in women",
         "It is untrue that vaccine causes infertility in women",
         source_type="rss",
     )
-    assert stance == "contradicts"
+    assert stance == "related"
 
 
 def test_indic_words_stay_whole() -> None:

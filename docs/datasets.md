@@ -127,4 +127,4 @@ fact-check descriptions), so a high score measured genre, not credibility.
 
 
 **Result:** XLM-RoBERTa won on val but its mean per-language test macro-F1 is 0.584, below the 0.60
-bar, so no style model is wired into the app. See `docs/results/text_style_comparison.md`.
+bar. It is wired into the app only as an experimental signal with zero weight in the score. See `docs/results/text_style_comparison.md`.

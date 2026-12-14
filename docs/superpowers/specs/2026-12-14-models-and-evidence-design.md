@@ -145,3 +145,19 @@ model is not used at run time. Evidence that is only "related" is scored like no
 is "uncertain" and the reason shown is "We found related fact-checks. Read them before trusting this
 post." Image flags are unaffected. So FactDrill search finds reading material; it does not decide
 the verdict, which changes "Evidence search ... decides the verdict" above.
+
+## Only a fact-checker's rating moves the verdict (2026-12-14)
+
+**Decision (user):** word matching never moves the verdict; only a real rating from a fact-checker
+may. This replaces every earlier rule that let news or wording support or contradict a post.
+
+- A result is "supports" or "contradicts" only with a rating (Google Fact Check, or a labelled
+  stored document). News (NewsAPI, RSS) and unrated fact-checks are at most "related". The RSS hint
+  "credible" is not a rating.
+- The stance comes from the rating alone. Word overlap only drops off-topic results.
+- A post with a denial or refute word that the checked claim lacks gets "related".
+- Ratings that disagree give "uncertain".
+
+Cost: without `GOOGLE_FACTCHECK_API_KEY` nearly every post reads "uncertain". Limits: the denial
+check is a word list, so it misses negation written as a suffix (common in Tamil) and it also
+withholds a rating from a post that uses "not" for something else.

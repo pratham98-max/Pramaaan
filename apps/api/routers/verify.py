@@ -35,6 +35,7 @@ from apps.api.evidence.reverse_image import (
     ReverseImageMatch,
     evaluate_stale_image,
 )
+from apps.api.evidence.stance import post_negates
 from apps.api.explain.gradcam import generate_gradcam_overlay
 from apps.api.explain.reasons import build_reasons
 from apps.api.explain.text_shap import explain_text_shap
@@ -164,6 +165,10 @@ async def _gather_evidence(
         )
         if stance == "unrelated":
             continue
+        # A fact-check's snippet is the claim it checked; a corpus document has no such text.
+        checked = cand.snippet if cand.source_type == "factcheck_api" else ""
+        if post_negates(text, checked):
+            stance = "related"
         retained.append(cand)
         items.append(
             EvidenceItem(

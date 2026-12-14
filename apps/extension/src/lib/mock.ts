@@ -28,12 +28,6 @@ export const MOCK_MISLEADING_RESPONSE: VerifyResponse = {
       text: "Claim conflicts with two sample fact-checks (demo).",
       detail: "Demo data: two fictional fact-checks flag similar captions.",
     },
-    {
-      id: "text_risk",
-      icon: "source",
-      text: "Urgent forwarding cues elevate misinformation likelihood.",
-      detail: null,
-    },
   ],
   evidence: [
     {
@@ -95,12 +89,6 @@ export const MOCK_CREDIBLE_RESPONSE: VerifyResponse = {
       icon: "match",
       text: "Claim aligns with reporting from allowlisted credible sources.",
       detail: "Demo data: corroborated by a fictional report.",
-    },
-    {
-      id: "text_credible",
-      icon: "match",
-      text: "Language patterns match neutral, factual reporting.",
-      detail: null,
     },
   ],
   evidence: [

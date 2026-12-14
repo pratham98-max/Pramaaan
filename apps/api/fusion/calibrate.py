@@ -1,4 +1,4 @@
-"""Runtime score calibration and evidence-gated verdict banding for apps/api."""
+"""Score banding and the evidence gate for apps/api."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ def score_to_band(
     p_credible: float,
     insufficient_evidence: bool = False,
 ) -> tuple[int, VerdictBand]:
-    """Map calibrated credibility probability in [0, 1] to (0-100 score, VerdictBand).
+    """Map a rule-based credibility score in [0, 1] to (0-100 score, VerdictBand).
 
     Enforces `uncertain_score_cap` from `config/thresholds.yaml` when evidence is insufficient.
     """

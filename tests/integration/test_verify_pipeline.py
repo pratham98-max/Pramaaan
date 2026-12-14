@@ -61,7 +61,7 @@ def _configure_test_app(tmp_path: Path, flood_dhash: str):
             title="Official press release confirms Sunday metro timetable",
             text="Official metro authority press release confirmed Sunday commuter timetable.",
             published_at="2026-11-28",
-            label="confirmed official",
+            label="True",
         ),
     ]
     embedder = HashingDenseEmbedder()

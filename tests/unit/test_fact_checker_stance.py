@@ -18,20 +18,20 @@ NEUTRAL = "Official: government giving free laptops to all students"
 @pytest.mark.parametrize(
     ("evidence", "hint", "source", "expected"),
     [
-        (DENIAL, None, "rss", "contradicts"),
+        (DENIAL, None, "rss", "related"),
         (NEUTRAL, None, "rss", "related"),
         (NEUTRAL, "Incorrect", "factcheck_api", "contradicts"),
         (NEUTRAL, "Scam", "factcheck_api", "contradicts"),
         (NEUTRAL, None, "factcheck_api", "related"),
-        (NEUTRAL, "गलत", "factcheck_api", "related"),
+        (NEUTRAL, "गलत", "factcheck_api", "contradicts"),
         (NEUTRAL, "Partly true", "factcheck_api", "related"),
         (NEUTRAL, "Not confirmed", "factcheck_api", "related"),
         (NEUTRAL, "True", "factcheck_api", "supports"),
         (NEUTRAL, "Correct.", "factcheck_api", "supports"),
-        # News is unchanged, including wording that only counts against a fact-check.
-        (NEUTRAL, "credible", "rss", "supports"),
-        (NEUTRAL + " after loan scam", "credible", "rss", "supports"),
-        (NEUTRAL + " after loan scam", None, "news_api", "supports"),
+        # News carries no rating, so its wording never judges.
+        (NEUTRAL, "credible", "rss", "related"),
+        (DENIAL, "credible", "rss", "related"),
+        (DENIAL, None, "news_api", "related"),
     ],
 )
 def test_fact_checker_stance(evidence: str, hint: str | None, source: str, expected: str) -> None:

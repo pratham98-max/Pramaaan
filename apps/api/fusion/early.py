@@ -34,7 +34,7 @@ def combine_branch_results(
     stale_result: StaleImageResult,
     mm_output: MMVerifierOutput | None = None,
 ) -> CombinedVerdict:
-    """Combine parallel branch outputs and validated evidence into a calibrated verdict."""
+    """Combine parallel branch outputs and validated evidence into a rule-based verdict."""
     supports_cnt = sum(1 for ev in evidence if ev.stance == "supports")
     contradicts_cnt = sum(1 for ev in evidence if ev.stance == "contradicts")
     related_cnt = sum(1 for ev in evidence if ev.stance == "related")
@@ -48,12 +48,14 @@ def combine_branch_results(
         and len(evidence) > 0
     )
     effective_contradicts = 0 if mm_cleared else contradicts_cnt
+    disputed = supports_cnt > 0 and effective_contradicts > 0
+    refuted = effective_contradicts > 0 and not disputed
 
-    if effective_contradicts > 0 and effective_contradicts >= supports_cnt:
+    if refuted:
         retrieval_score = max(0.08, 0.25 - 0.05 * effective_contradicts)
         retrieval_weight = 0.35
         retrieval_summary = f"Contradicted by {effective_contradicts} allowlisted source(s)"
-    elif supports_cnt > 0:
+    elif supports_cnt > 0 and not disputed:
         retrieval_score = min(0.95, 0.78 + 0.06 * supports_cnt)
         retrieval_weight = 0.35
         retrieval_summary = f"Supported by {supports_cnt} allowlisted source(s)"
@@ -61,9 +63,13 @@ def combine_branch_results(
         retrieval_score = 0.50
         retrieval_weight = 0.10
         retrieval_summary = (
-            f"Related context in {related_cnt} source(s), not judged"
-            if related_cnt > 0 and not mm_cleared
-            else "No matching allowlisted evidence found"
+            "Fact-checker ratings disagree"
+            if disputed
+            else (
+                f"Related context in {related_cnt} source(s), not judged"
+                if related_cnt > 0 and not mm_cleared
+                else "No matching allowlisted evidence found"
+            )
         )
 
     unjudged = supports_cnt + contradicts_cnt == 0
@@ -109,11 +115,13 @@ def combine_branch_results(
 
     if stale_result.stale_image_flag:
         p_credible = min(p_credible, 0.28)
-    if effective_contradicts > 0 and effective_contradicts >= supports_cnt:
+    if refuted:
         p_credible = min(p_credible, 0.30)
 
     insufficient = (
-        (unjudged or mm_cleared) and not stale_result.stale_image_flag and not mm_ai_or_morph
+        (unjudged or disputed or mm_cleared)
+        and not stale_result.stale_image_flag
+        and not mm_ai_or_morph
     )
 
     flags: list[str] = []

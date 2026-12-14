@@ -77,6 +77,10 @@ response's `model_versions` says what actually ran.
 | Final 0-100 score | **Not measured** | It comes from hand-set rules, not a trained or calibrated model |
 | Image checks, fusion | **Not measured on real data** | Files named `*_sample*`, `eval_summary.md` and `text_summary.md` in `docs/results/` are smoke tests on tiny or synthetic samples |
 
-Without a fact-check rating or a supporting news report, a post stays "uncertain". Only two things
+Only a fact-checker's rating (Google Fact Check, or a labelled stored document) can mark a post as
+supported or contradicted. News reports and unrated fact-checks are shown as "related" and never
+move the verdict, a post that itself denies the checked rumour is not given that rumour's rating,
+and ratings that disagree read "uncertain". **Without a Google Fact Check API key
+(`GOOGLE_FACTCHECK_API_KEY`) nearly every post reads "uncertain".** Besides ratings, only two things
 lift that: an attached image found to be reused from an earlier date, or the optional MM-LLM
 finding the image AI-generated or manipulated. The local tampering check does not.
