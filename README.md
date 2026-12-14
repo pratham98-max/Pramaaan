@@ -1,6 +1,6 @@
 # Pramaan
 
-**Pramaan** (Hindi/Marathi: *"proof, evidence"*) is a Chrome Extension (MV3) and FastAPI backend that verifies social-media posts across text, image, and metadata in **Marathi, Hindi, Tamil, Bengali, and English**, returning a calibrated `0–100` veracity score, plain-language reasons, and validated credible source links.
+**Pramaan** (Hindi/Marathi: *"proof, evidence"*) is a Chrome Extension (MV3) and FastAPI backend that verifies social-media posts across text, image, and metadata in **Marathi, Hindi, Tamil, Bengali, and English**, returning a `0–100` veracity score, plain-language reasons, and validated credible source links.
 
 ## Documentation
 
@@ -69,13 +69,14 @@ response's `model_versions` says what actually ran.
 
 | Part | Measured | Meaning |
 |---|---|---|
-| Evidence search | Recall@5 0.837, Recall@1 0.607 ([results](docs/results/retrieval_factdrill.json)) | How often a claim's own fact-check is in the top 5 (or first) of 22,371 FactDrill documents. 2,000 sampled claims in the fact-checker's wording, so optimistic for real posts |
+| Evidence search | Whole claim text: Recall@5 0.837, Recall@1 0.607. First sentence only: Recall@5 0.525, Recall@1 0.343 ([results](docs/results/retrieval_factdrill.json)) | How often a claim's own fact-check is in the top 5 (or first) of 22,371 FactDrill documents, on 2,000 sampled claims in the fact-checker's wording, so optimistic for real posts. 48% of own fact-checks clear the similarity cut-off for a first sentence, against 95% for the whole text. The app shows at most 3 stored fact-checks above that cut-off, and they are often about other stories |
 | Agreement model (NLI) | **Gate failed** ([results](docs/results/stance_eval.json)) | It could not reliably tell whether a fact-check refutes a post, so it is not used. Matches are shown as "related" and do not change the verdict |
 | Writing-style model | **Weak**: macro-F1 0.58, chance 0.50 ([comparison](docs/results/text_style_comparison.md)) | Calls 33% of real test claims misleading, and is no better overall than TF-IDF. Shown as experimental with its highlighted words; **no effect on score, band or reasons** |
-| Marathi target | **Missed**: misleading recall 0.575, target 0.75 (same comparison) | 87 X-Fact claims, all misleading, so false alarms in Marathi are not measured |
+| Marathi target | Not measured on the PRD gold set; on 87 X-Fact claims (all misleading) recall is 0.575, below 0.75 ([comparison](docs/results/text_style_comparison.md)) | False alarms in Marathi are not measured |
 | Hindi / other language targets | **Not met or not measurable** | Hindi, Marathi and Bangla X-Fact data has almost no true claims, so no macro-F1 for them |
 | Final 0-100 score | **Not measured** | It comes from hand-set rules, not a trained or calibrated model |
 | Image checks, fusion | **Not measured on real data** | Files named `*_sample*`, `eval_summary.md` and `text_summary.md` in `docs/results/` are smoke tests on tiny or synthetic samples |
 
-Without a fact-check rating or a supporting news report, a post stays "uncertain" unless an image
-check flags it.
+Without a fact-check rating or a supporting news report, a post stays "uncertain". Only two things
+lift that: an attached image found to be reused from an earlier date, or the optional MM-LLM
+finding the image AI-generated or manipulated. The local tampering check does not.
