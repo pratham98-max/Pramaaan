@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from apps.api.core.lang import WORD_RE
 from apps.api.evidence.link_check import (
     get_allowlisted_domains,
     is_allowlisted_url,
@@ -41,7 +42,6 @@ _ALLOWLISTED_RSS_FEEDS: tuple[tuple[str, str, str | None], ...] = (
     ("Vishvas News", "https://www.vishvasnews.com/feed/", None),
 )
 _RSS_FEED_CACHE: dict[str, tuple[float, list[tuple[str, str, str, str, str, str | None]]]] = {}
-_KEYWORD_RE = re.compile(r"\w+", re.UNICODE)
 _QUERY_STOPWORDS = frozenset(
     {
         "the",
@@ -92,7 +92,7 @@ def _doc_id_from_url(url: str) -> str:
 
 def build_search_keywords(text: str, max_terms: int = 6) -> str:
     """Extract concise non-stopword search keywords suitable for live API queries."""
-    tokens = _KEYWORD_RE.findall(text)
+    tokens = WORD_RE.findall(text)
     selected: list[str] = []
     seen: set[str] = set()
     for tok in tokens:
@@ -263,7 +263,7 @@ async def lookup_allowlisted_rss(
         for publisher, link, title, snippet, pub_date, hint in batch:
             if not is_allowlisted_url(link, domains):
                 continue
-            item_terms = {t.lower() for t in _KEYWORD_RE.findall(snippet) if len(t) > 2}
+            item_terms = {t.lower() for t in WORD_RE.findall(snippet) if len(t) > 2}
             shared = q_terms & item_terms
             overlap = len(shared) / max(1, len(q_terms))
             if overlap < 0.30 or (len(q_terms) >= 4 and len(shared) < 2):

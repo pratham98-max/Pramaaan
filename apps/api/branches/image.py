@@ -43,6 +43,7 @@ class ImageBranch:
 
     def __init__(self, model_dir: Path = Path("models/image_vit")) -> None:
         self._vit_bundle = _try_load_vit_model(model_dir)
+        self.model_name = f"{model_dir.name} + ela-exif" if self._vit_bundle else "ela-exif"
 
     def _predict_vit_fake_prob(self, image_bytes: bytes) -> float | None:
         if self._vit_bundle is None:

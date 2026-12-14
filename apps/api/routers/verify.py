@@ -11,7 +11,6 @@ from typing import Annotated, Any
 from urllib.parse import urljoin
 
 import httpx
-import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from PIL import Image
 
@@ -464,9 +463,9 @@ async def verify_post(
         explanations=explanation,
         model_versions={
             "pipeline": str(settings.models_config.get("version", "0.1.0")),
-            "text": str(settings.models_config.get("text", {}).get("primary", "xlm-roberta-base")),
-            "image": str(settings.models_config.get("image", {}).get("forensics", "vit-ela")),
-            "retrieval": str(np.asarray([1]).dtype),
+            "text": text_branch.model_name,
+            "image": image_branch.model_name,
+            "retrieval": "hashing-char-ngram",
         },
         latency_ms=elapsed_ms,
         is_stub=False,

@@ -190,22 +190,21 @@ def evaluate_stale_image(
     exif_date: str | None,
     matches: list[ReverseImageMatch],
     stale_days: int | None = None,
-    reference_now: datetime | None = None,
 ) -> StaleImageResult:
     """Flag STALE_IMAGE when EXIF or earliest-seen date is older than claimed date by > stale_days.
 
     Args:
-        claimed_date: Claimed post timestamp (falls back to `reference_now` / current UTC time).
+        claimed_date: Claimed post timestamp. Without one nothing is flagged: an old photo is
+            only "stale" relative to the date the post claims.
         exif_date: EXIF DateTimeOriginal / DateTime extracted from image.
         matches: Reverse-image lookup matches with `first_seen_date`.
         stale_days: Day threshold; defaults to `config/thresholds.yaml:stale_image.stale_days`.
-        reference_now: Optional deterministic current timestamp for tests.
 
     Returns:
         StaleImageResult with `reason_code="STALE_IMAGE"` when stale.
     """
     threshold = stale_days if stale_days is not None else get_stale_days_threshold()
-    claimed_dt = _parse_iso_date(claimed_date) or (reference_now or datetime.now(tz=UTC))
+    claimed_dt = _parse_iso_date(claimed_date)
 
     candidates: list[tuple[datetime, str, ReverseImageMatch | None]] = []
     parsed_exif = _parse_iso_date(exif_date)
@@ -228,8 +227,8 @@ def evaluate_stale_image(
 
     candidates.sort(key=lambda entry: entry[0])
     earliest_dt, earliest_str, earliest_match = candidates[0]
-    days_older = (claimed_dt - earliest_dt).days
-    is_stale = days_older > threshold
+    days_older = (claimed_dt - earliest_dt).days if claimed_dt is not None else None
+    is_stale = days_older is not None and days_older > threshold
 
     return StaleImageResult(
         stale_image_flag=is_stale,

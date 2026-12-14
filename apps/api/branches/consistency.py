@@ -15,7 +15,7 @@ class ConsistencyBranch:
         self._scorer = scorer
 
     def predict(self, inputs: dict[str, Any]) -> BranchResult:
-        """Compute image-text consistency score using mCLIP or lightweight fallback."""
+        """Compute image-text consistency with mCLIP; unavailable when no model is loaded."""
         text = str(inputs.get("text", "")).strip()
         raw_bytes = inputs.get("image_bytes")
         if not isinstance(raw_bytes, bytes | bytearray) or len(raw_bytes) == 0:
@@ -37,10 +37,5 @@ class ConsistencyBranch:
                 features={"cosine_similarity": sim, "low_clip_sim": conf < 0.45},
             )
 
-        # Lightweight CPU fallback when mCLIP weights are not loaded in demo mode
-        return BranchResult(
-            score=0.72,
-            status="ok",
-            summary="Visual-text consistency nominal (lightweight mode)",
-            features={"cosine_similarity": 0.26, "low_clip_sim": False},
-        )
+        # No model loaded: say so instead of inventing a score (fusion skips it).
+        return BranchResult(score=0.0, status="unavailable", summary="Image-text model not loaded")

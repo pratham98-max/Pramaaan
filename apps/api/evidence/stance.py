@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Protocol
 
+from apps.api.core.lang import WORD_RE
 from apps.api.schemas.verify import EvidenceStance
 
 _REFUTE_MARKERS = (
@@ -17,6 +18,8 @@ _REFUTE_MARKERS = (
     "old photo",
     "altered",
     "not true",
+    "untrue",
+    "no evidence",
     "खोटे",
     "बनावट",
     "दिशाभूल",
@@ -42,7 +45,24 @@ _SUPPORT_MARKERS = (
     "आधिकारिक",
     "सही",
 )
-_WORD_RE = re.compile(r"\w+", re.UNICODE)
+# Negations/denials: a lexical check cannot tell what they negate.
+_DENIAL_CUES = frozenset(
+    {
+        "not",
+        "no",
+        "never",
+        "denies",
+        "denied",
+        "deny",
+        "rumour",
+        "rumor",
+        "नहीं",
+        "नाही",
+        "இல்லை",
+        "না",
+        "নয়",
+    }
+)
 _STANCE_STOPWORDS = frozenset(
     {
         "the",
@@ -145,9 +165,22 @@ _STANCE_STOPWORDS = frozenset(
 def _content_tokens(text: str) -> set[str]:
     return {
         t.lower()
-        for t in _WORD_RE.findall(text)
+        for t in WORD_RE.findall(text)
         if len(t) > 2 and t.lower() not in _STANCE_STOPWORDS
     }
+
+
+def _markers_in(text: str, markers: tuple[str, ...]) -> set[str]:
+    """Markers found in `text`; English ones must be whole words ("untrue" is not "true")."""
+    lowered = text.lower()
+    return {
+        m for m in markers if (re.search(rf"\b{m}\b", lowered) if m.isascii() else m in lowered)
+    }
+
+
+def _cues(text: str) -> set[str]:
+    words = {w.lower() for w in WORD_RE.findall(text)}
+    return _markers_in(text, _REFUTE_MARKERS) | (words & _DENIAL_CUES)
 
 
 class StanceClassifier(Protocol):
@@ -187,18 +220,17 @@ class LexicalStanceClassifier:
         if len(claim_tokens) >= 4 and len(shared) < 2:
             return "unrelated"
 
-        combined_hint = f"{verdict_hint or ''} {evidence_text}".lower()
-        if verdict_hint and any(m in verdict_hint.lower() for m in _REFUTE_MARKERS):
-            return "contradicts"
-        if any(m in combined_hint for m in _REFUTE_MARKERS):
-            return "contradicts"
-        if any(m in combined_hint for m in _SUPPORT_MARKERS) and overlap >= 0.25:
+        is_news = source_type == "news_api" or (source_type == "rss" and verdict_hint == "credible")
+        if is_news:
+            # A news story mentioning "fake" or "denies" is not a fact-check verdict.
+            if _cues(claim) != _cues(evidence_text) or overlap < 0.25:
+                return "related"
             return "supports"
-        if (
-            source_type in {"news_api", "rss"}
-            and (not verdict_hint or verdict_hint.lower() in {"credible", "verified"})
-            and overlap >= 0.25
-        ):
+
+        combined = f"{verdict_hint or ''} {evidence_text}"
+        if _markers_in(combined, _REFUTE_MARKERS):
+            return "contradicts"
+        if _markers_in(combined, _SUPPORT_MARKERS) and overlap >= 0.25:
             return "supports"
         return "related"
 

@@ -34,6 +34,7 @@ class TextBranch:
         model_dir: Path = Path("models/text_multi_xlmr"),
     ) -> None:
         self._hf_bundle = _try_load_hf_text_model(model_dir)
+        self.model_name = model_dir.name if self._hf_bundle else "tfidf-lr (smoke data only)"
         self._baseline = TfidfLogisticBaseline(seed=42)
         records: list[TextRecord] = []
         paths = training_paths or [

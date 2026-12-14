@@ -28,7 +28,7 @@ describe("Popup Phase 8 full UI", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
     expect(screen.getByText("Credible sources")).toBeInTheDocument();
-    expect(screen.getByText(/BOOM Live/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sample Checker A/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Why" }));
     expect(screen.getByText("Branch signals")).toBeInTheDocument();

@@ -1,5 +1,7 @@
 import type { VerifyResponse } from "../types/api";
 
+// Demo data only: every publisher, fact-check and link below is fictional.
+
 export const MOCK_MISLEADING_RESPONSE: VerifyResponse = {
   verification_id: "mock-mr-flood-01",
   detected_lang: "mr",
@@ -23,8 +25,8 @@ export const MOCK_MISLEADING_RESPONSE: VerifyResponse = {
     {
       id: "contradicting_sources",
       icon: "mismatch",
-      text: "Claim conflicts with two verified regional fact-checks.",
-      detail: "BOOM Live and PIB Fact Check flagged similar forwarded captions.",
+      text: "Claim conflicts with two sample fact-checks (demo).",
+      detail: "Demo data: two fictional fact-checks flag similar captions.",
     },
     {
       id: "text_risk",
@@ -35,17 +37,17 @@ export const MOCK_MISLEADING_RESPONSE: VerifyResponse = {
   ],
   evidence: [
     {
-      title: "Fact Check: 2021 Chennai flood photo falsely linked to Pune rains",
-      url: "https://www.boomlive.in/fact-check/placeholder-stub-entry",
-      publisher: "BOOM Live",
+      title: "DEMO: 2021 flood photo falsely linked to Pune rains",
+      url: "https://example.org/demo/fact-check-a",
+      publisher: "Sample Checker A (demo)",
       date: "2024-07-18",
       stance: "contradicts",
       similarity: 0.89,
     },
     {
-      title: "PIB Fact Check: Official clarification on viral monsoon forward",
-      url: "https://pib.gov.in/PressReleasePage.aspx?PRID=000000",
-      publisher: "PIB Fact Check",
+      title: "DEMO: Clarification on viral monsoon forward",
+      url: "https://example.org/demo/fact-check-b",
+      publisher: "Sample Checker B (demo)",
       date: "2024-07-19",
       stance: "contradicts",
       similarity: 0.81,
@@ -60,8 +62,8 @@ export const MOCK_MISLEADING_RESPONSE: VerifyResponse = {
     gradcam_alt: "Visual attention is concentrated in the middle-center region of the image.",
     stale_image_flag: true,
     image_compare: {
-      earlier_url: "https://www.boomlive.in/fact-check/placeholder-stub-image",
-      source: "BOOM Live Archive",
+      earlier_url: "https://example.org/demo/earlier-image",
+      source: "Sample archive (demo)",
       first_seen_date: "2021-11-12",
     },
   },
@@ -92,7 +94,7 @@ export const MOCK_CREDIBLE_RESPONSE: VerifyResponse = {
       id: "supporting_sources",
       icon: "match",
       text: "Claim aligns with reporting from allowlisted credible sources.",
-      detail: "Corroborated by The Hindu and Factly coverage.",
+      detail: "Demo data: corroborated by a fictional report.",
     },
     {
       id: "text_credible",
@@ -103,9 +105,9 @@ export const MOCK_CREDIBLE_RESPONSE: VerifyResponse = {
   ],
   evidence: [
     {
-      title: "Official metro authority press release confirms Sunday timetable",
-      url: "https://www.thehindu.com/news/national/placeholder-stub-entry",
-      publisher: "The Hindu",
+      title: "DEMO: Metro authority confirms Sunday timetable",
+      url: "https://example.org/demo/news",
+      publisher: "Sample News (demo)",
       date: "2026-11-28",
       stance: "supports",
       similarity: 0.91,
