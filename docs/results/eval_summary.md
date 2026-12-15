@@ -10,6 +10,6 @@
 | Image ELA baseline | Synthetic CASIA-style sample (8 test imgs) | Acc `1.0000`, Macro-F1 `1.0000` |
 | Fusion (`sklearn_mlp` full) | Synthetic 12-row multimodal sample | Macro-F1 `1.0000`, ΔF1 `+0.0000` |
 | Retrieval (`faiss`) | 2-query smoke corpus | Recall@1 `1.0000`, Recall@5 `1.0000` |
-| Explainability (SHAP vs LIME) | 10 sample texts | SHAP drop `0.0569` (21.585 ms) vs LIME `0.0565` (110.685 ms) |
-| API Latency (ASGI CPU) | 5 runs/mode | Text p50 `22.17 ms` (p95 `68.95 ms`); Text+Img p50 `26.08 ms` (p95 `28.32 ms`) |
+| Explainability (SHAP vs LIME) | 10 sample texts | SHAP drop `0.0569` (8.822 ms) vs LIME `0.0565` (46.458 ms) |
+| API Latency (ASGI CPU) | 5 runs/mode | Text p50 `10.03 ms` (p95 `31.82 ms`); Text+Img p50 `11.67 ms` (p95 `12.0 ms`) |
 | ViT, CLIP, fusion on real data, MM-LLM, user study | Held-out | Not done |

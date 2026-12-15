@@ -47,12 +47,9 @@ def load_retriever(index_dir: Path, min_similarity: float) -> LocalCorpusRetriev
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
         name = str(meta.get("embedder", "hashing"))
         if has_index and name != "hashing":
-            # A missing folder would make sentence-transformers try a download.
-            if not Path(name).is_dir():
-                raise FileNotFoundError(name)
-            return LocalCorpusRetriever(
-                VectorIndex.load(index_dir), SentenceTransformerEmbedder(name), min_similarity
-            )
+            # A local folder, or a model id already in the Hugging Face cache; never a download.
+            model = SentenceTransformerEmbedder(name, local_files_only=not Path(name).is_dir())
+            return LocalCorpusRetriever(VectorIndex.load(index_dir), model, min_similarity)
     except Exception as exc:  # start with the fallback rather than not at all
         logger.warning("evidence index not loaded (embedder: %s): %s", name, exc)
         has_index = False  # its vectors cannot be searched with another embedder

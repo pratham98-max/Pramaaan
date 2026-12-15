@@ -125,7 +125,7 @@ def _dedupe(rows: list[tuple[str, TextRecord]]) -> list[tuple[str, TextRecord]]:
     unique: dict[str, tuple[str, TextRecord]] = {}
     labels: defaultdict[str, set[int]] = defaultdict(set)
     for part, r in rows:
-        text = " ".join(r.text.split())
+        text = " ".join(r.text.split())[:5000]  # the loader truncates to this; dedupe what it sees
         bare = "".join(c for c in text.casefold() if unicodedata.category(c)[0] not in "PS")
         key = " ".join(bare.split())
         labels[key].add(r.label)

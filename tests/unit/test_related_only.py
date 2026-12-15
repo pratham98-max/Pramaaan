@@ -129,6 +129,6 @@ async def test_image_flags_still_apply_with_related_evidence() -> None:
 def test_related_factchecks_reason_in_every_language() -> None:
     messages = REASON_TEMPLATES["RELATED_FACTCHECKS"].messages
     assert set(messages) == {"en", "mr", "hi", "ta", "bn"}
-    assert messages["en"] == "We found related fact-checks. Read them before trusting this post."
+    assert messages["en"] == "We found related sources. Read them before trusting this post."
     for lang, text in messages.items():
         assert build_reasons(["RELATED_FACTCHECKS"], lang=lang)[0].text == text

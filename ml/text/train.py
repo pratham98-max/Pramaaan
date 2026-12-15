@@ -121,6 +121,8 @@ def run_baseline_experiment(
     xfact_records: list[TextRecord] | None = None,
 ) -> dict[str, Any]:
     """Train the TF-IDF+LR baseline; calibrate on val, report on test (val if none given)."""
+    if test_records is not None and not test_records:
+        raise ValueError("test set is empty: fix test_path, or omit it to report on validation")
     started = time.perf_counter()
     baseline = TfidfLogisticBaseline(seed=config.seed)
     baseline.fit(train_records)
@@ -163,6 +165,8 @@ def run_transformer_training(
     xfact_records: list[TextRecord] | None = None,
 ) -> dict[str, Any]:
     """Fine-tune a HuggingFace sequence classifier with class weights and calibration."""
+    if test_records is not None and not test_records:
+        raise ValueError("test set is empty: fix test_path, or omit it to report on validation")
     import torch
     from datasets import Dataset
     from transformers import (

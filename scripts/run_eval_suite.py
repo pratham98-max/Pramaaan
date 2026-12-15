@@ -95,6 +95,9 @@ async def _measure_api_latency(runs: int = 5) -> dict[str, dict[str, float]]:
         app.state.factcheck_transport = empty_http
         app.state.news_transport = empty_http
         app.state.rss_transport = empty_http
+        app.state.gemini_transport = empty_http
+        app.state.skip_link_http_check = True
+        app.state.external_reverse_image = None
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             for idx in range(runs):

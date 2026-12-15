@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-_SENTENCE_SPLIT_RE = re.compile(r"[.!?।\n]+")
+SENTENCE_SPLIT_RE = re.compile(r"[.!?।\n]+")
 _DIGIT_RE = re.compile(r"\d")
 _CLAIM_CUES = (
     "announced",
@@ -57,7 +57,7 @@ def extract_claims(text: str, max_claims: int = 3) -> list[str]:
     if not cleaned:
         return []
 
-    raw_parts = [part.strip() for part in _SENTENCE_SPLIT_RE.split(cleaned) if part.strip()]
+    raw_parts = [part.strip() for part in SENTENCE_SPLIT_RE.split(cleaned) if part.strip()]
     if not raw_parts:
         return [cleaned]
 

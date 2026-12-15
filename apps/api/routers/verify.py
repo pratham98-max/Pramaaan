@@ -116,11 +116,12 @@ async def _gather_evidence(
                 candidates.append(cand)
 
     # Live results first: corpus similarities run higher but are not judged, so ranking by
-    # similarity alone would push every live verdict out. At most three corpus matches follow.
+    # similarity alone would push every live verdict out. At most three corpus matches are kept,
+    # counted after link checks so a dead link is replaced by the next match.
     ranked = dedupe_candidates(candidates)
     live = [c for c in ranked if c.source_type != "corpus"]
     live.sort(key=lambda c: not is_rated_factcheck(c))  # stable: the 5-item cut keeps ratings
-    deduped = live + [c for c in ranked if c.source_type == "corpus"][:3]
+    deduped = live + [c for c in ranked if c.source_type == "corpus"]
     if not deduped:
         return [], []
 
@@ -146,9 +147,12 @@ async def _gather_evidence(
 
     items: list[EvidenceItem] = []
     retained: list[EvidenceCandidate] = []
+    corpus_kept = 0
     for cand in valid_candidates:
         if len(items) == 5:
             break
+        if cand.source_type == "corpus" and corpus_kept == 3:
+            continue
         ev_text = f"{cand.title} {cand.snippet}".strip()
         # An unrated fact-check is shown, not judged (docs/results/stance_eval.json); word
         # overlap would also drop matches written in another language than the post.
@@ -169,6 +173,7 @@ async def _gather_evidence(
         checked = cand.snippet if cand.source_type == "factcheck_api" else ""
         if post_negates(text, checked):
             stance = "related"
+        corpus_kept += cand.source_type == "corpus"
         retained.append(cand)
         items.append(
             EvidenceItem(

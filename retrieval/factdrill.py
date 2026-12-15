@@ -101,6 +101,8 @@ def main() -> None:
         print(f"{name}: skipped {dict(reasons)}")
     print(f"docs {len(docs)}, queries {len(queries)}")
     print(f"docs per language: {dict(Counter(d.lang for d in docs).most_common())}")
+    if not docs:
+        raise SystemExit("no FactDrill documents in data/raw/factdrill; index left unchanged")
 
     model = str(get_settings().models_config["retrieval"]["embedder"])
     if not Path(model).is_dir():  # otherwise sentence-transformers would try to download it

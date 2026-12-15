@@ -82,7 +82,8 @@ response's `model_versions` says what actually ran.
 
 Only a fact-checker's rating (Google Fact Check, or a labelled stored document) can mark a post as
 supported or contradicted. News reports and unrated fact-checks are shown as "related" and never
-move the verdict, a post that itself denies the checked rumour is not given that rumour's rating,
+move the verdict, a post whose matching sentence contains a recognised denial word is not given the
+checked rumour's rating (some forms are missed; see `docs/report/ERROR_ANALYSIS.md`, EA-14),
 and ratings that disagree read "uncertain". **Without a Google Fact Check API key
 (`GOOGLE_FACTCHECK_API_KEY`) nearly every post reads "uncertain".** Besides ratings, only two things
 lift that: an attached image found to be reused from an earlier date, or the optional MM-LLM

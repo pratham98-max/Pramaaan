@@ -3,12 +3,12 @@
     "support": 10.0,
     "mean_deletion_drop": 0.0569,
     "mean_insertion_gain": 0.136,
-    "mean_latency_ms": 21.585
+    "mean_latency_ms": 8.822
   },
   "lime": {
     "support": 10.0,
     "mean_deletion_drop": 0.0565,
     "mean_insertion_gain": 0.1356,
-    "mean_latency_ms": 110.685
+    "mean_latency_ms": 46.458
   }
 }

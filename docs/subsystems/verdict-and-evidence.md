@@ -2,7 +2,7 @@
 title: Verdict and evidence
 type: subsystem
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-15
 sources:
   - code: apps/api/routers/verify.py
   - code: apps/api/fusion/early.py
@@ -12,7 +12,7 @@ sources:
   - code: apps/api/evidence/reverse_image.py
   - code: apps/api/core/lang.py
   - code: config/thresholds.yaml
-verified_at: 0262f6e
+verified_at: a442233
 ---
 
 # Verdict and evidence
@@ -41,8 +41,8 @@ The local index gets the **whole post**; the live lookups get one extracted sent
 > ⚠️ Do not send the local index the one-sentence claim. Recall@5 falls from 0.84 to 0.52
 > (`docs/results/retrieval_factdrill.json`).
 
-Live results are listed first, rated ones ahead, then at most three corpus matches
-(`apps/api/routers/verify.py:118-123`).
+Live results are listed first, rated ones ahead, then at most three corpus matches, counted after
+link checks so a dead link is replaced by the next match (`apps/api/routers/verify.py:118-155`).
 
 > ⚠️ Do not rank all candidates by similarity. Corpus similarities run higher than live ones
 > and pushed a live "False" rating out of the results.
@@ -51,8 +51,8 @@ FactDrill matches are never judged (`apps/api/routers/verify.py:155`). Its cut-o
 `retrieval.min_similarity`, was measured for e5 and does not reject near misses: matches are
 often about another story.
 
-If the post denies something the checked claim does not, a rating is not applied
-(`apps/api/evidence/stance.py:229`).
+If the post's sentences about the checked claim deny something that claim does not, a rating is
+not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
 
 > ⚠️ That check is one-way and misses Tamil suffix negation and the spelling "नही". A rating
 > for a similar but different claim can still set the verdict.
@@ -76,5 +76,9 @@ If the post denies something the checked claim does not, a rating is not applied
 ## History of the data
 
 The first Hindi and Marathi training set scored 0.97 to 0.99 because its "fake" items were
-fact-check articles and its "real" items ordinary news. Check any new text dataset with a
-simple baseline before training on it.
+fact-check articles and its "real" items ordinary news (`docs/results/text_style_comparison.md`,
+section "Why the training data changed").
+
+> ⚠️ Before training on a new text dataset, run the TF-IDF baseline on it
+> (`python -m ml.text.train --config <config> --baseline-only`). A score near 1.0 means the
+> classes differ in genre or source, not in truthfulness.

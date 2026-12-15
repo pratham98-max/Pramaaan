@@ -61,6 +61,16 @@ def _configure_test_app(tmp_path: Path, flood_dhash: str):
             title="Official press release confirms Sunday metro timetable",
             text="Official metro authority press release confirmed Sunday commuter timetable.",
             published_at="2026-11-28",
+            label=None,  # news, not a fact-check: shown as related, never a rating
+        ),
+        CorpusDoc(
+            doc_id="doc-metro-factcheck",
+            source="Factly",
+            url="https://factly.in/fact-check-sunday-metro-timetable-is-real",
+            lang="en",
+            title="Fact check: Sunday metro timetable press release is genuine",
+            text="Metro authority press release confirmed Sunday commuter timetable is genuine.",
+            published_at="2026-11-29",
             label="True",
         ),
     ]
@@ -167,7 +177,9 @@ async def test_four_required_pipeline_scenarios(tmp_path: Path) -> None:
                 assert b2["score"] >= 60
                 assert b2["band"] in {"credible", "likely_credible"}
                 assert b2["explanations"]["stale_image_flag"] is False
-                assert any(ev["stance"] == "supports" for ev in b2["evidence"])
+                stances = {ev["publisher"]: ev["stance"] for ev in b2["evidence"]}
+                assert stances.get("Factly") == "supports"
+                assert stances.get("The Hindu") == "related"
 
                 # 3) Text only -> image & consistency branches skipped
                 r3 = await client.post(
