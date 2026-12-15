@@ -10,6 +10,7 @@
   "input.label": "பதிவு உரை அல்லது கூற்று",
   "input.placeholder": "மராத்தி, இந்தி, தமிழ், வங்காளி அல்லது ஆங்கில உரையை ஒட்டவும்…",
   "input.chars": "{{count}} / 5000",
+  "input.dateLabel": "பதிவின் தேதி (விருப்பத்தேர்வு)",
   "input.verifyBtn": "சரிபார்",
   "input.verifyingBtn": "சரிபார்க்கிறது…",
   "input.cancelBtn": "ரத்து செய்",

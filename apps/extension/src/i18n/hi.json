@@ -10,6 +10,7 @@
   "input.label": "पोस्ट का पाठ या दावा",
   "input.placeholder": "मराठी, हिंदी, तमिल, बंगाली या अंग्रेजी में पाठ पेस्ट करें…",
   "input.chars": "{{count}} / 5000",
+  "input.dateLabel": "पोस्ट की तारीख (वैकल्पिक)",
   "input.verifyBtn": "सत्यापित करें",
   "input.verifyingBtn": "जांच जारी…",
   "input.cancelBtn": "रद्द करें",

@@ -10,6 +10,7 @@
   "input.label": "Post caption or claim",
   "input.placeholder": "Paste post text in Marathi, Hindi, Tamil, Bengali, or English…",
   "input.chars": "{{count}} / 5000",
+  "input.dateLabel": "Post date (optional)",
   "input.verifyBtn": "Verify post",
   "input.verifyingBtn": "Verifying…",
   "input.cancelBtn": "Cancel",

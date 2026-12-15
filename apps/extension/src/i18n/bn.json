@@ -10,6 +10,7 @@
   "input.label": "পোস্টের লেখা বা দাবি",
   "input.placeholder": "মারাঠি, হিন্দি, তামিল, বাংলা বা ইংরেজি লেখা পেস্ট করুন…",
   "input.chars": "{{count}} / 5000",
+  "input.dateLabel": "পোস্টের তারিখ (ঐচ্ছিক)",
   "input.verifyBtn": "যাচাই করুন",
   "input.verifyingBtn": "যাচাই চলছে…",
   "input.cancelBtn": "বাতিল করুন",
