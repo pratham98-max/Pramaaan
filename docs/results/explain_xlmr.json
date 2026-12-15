@@ -1,0 +1,23 @@
+{
+  "texts": 60,
+  "methods": {
+    "Word removal (used in the app)": {
+      "texts": 60.0,
+      "mean_deletion_drop": 0.1011,
+      "mean_insertion_gain": 0.0838,
+      "mean_latency_ms": 111.9
+    },
+    "LIME": {
+      "texts": 60.0,
+      "mean_deletion_drop": 0.1093,
+      "mean_insertion_gain": 0.1171,
+      "mean_latency_ms": 438.4
+    },
+    "SHAP library (partition, summed per word)": {
+      "texts": 60.0,
+      "mean_deletion_drop": 0.0994,
+      "mean_insertion_gain": 0.1096,
+      "mean_latency_ms": 2916.7
+    }
+  }
+}
