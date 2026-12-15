@@ -127,6 +127,19 @@ change this definition, fix the pathspec in
 |---|---|
 | Evidence, stance, scoring, language handling | [[verdict-and-evidence]] |
 | Allowlist, popup, startup, demo posts | [[demo]] |
+| Request steps, startup, caching (`apps/api/main.py`, `routers/verify.py`) | [[request-flow]] |
+| Text model, its training or highlighted words (`ml/text`, `branches/text.py`) | [[text-branch]] |
+| Image model, EXIF, heatmap, CASIA scripts (`ml/image`, `branches/image.py`) | [[image-branch]] |
+| CLIP caption check (`ml/consistency`, `branches/consistency.py`) | [[consistency-branch]] |
+| FactDrill or image index (`retrieval/`) | [[evidence-index]] |
+| Extension (`apps/extension`) | [[extension]] |
+| Scraper (`scraper/`) | [[scraper]] |
+| Evaluation scripts, `docs/results/`, `ml/fusion`, `ml/common` | [[evaluation]] |
+| Database, logging, rate limit, SSRF, admin (`apps/api/db`, `apps/api/core`) | [[storage-and-security]] |
+| API schema or routes | [[api]] |
+| `config/*.yaml`, `.env.example`, code thresholds | [[configuration]] |
+| Makefile, CI, Docker, requirements | [[setup-and-checks]] |
+| A decision recorded in an ADR is changed or reversed | a new ADR that supersedes it (do not rewrite the old one) |
 
 **Rhythm**: run `/docs-sync` right after a deploy or a release -- the moments when
 changes pile up. Do not wait to be asked.
@@ -147,7 +160,7 @@ No production hosts or access details are documented here.
 
 ## This wiki grows as you work
 
-docs-mode: grow
+docs-mode: complete
 
 It was started small: a skeleton and a page or two. It is filled in where work happens,
 not all at once.

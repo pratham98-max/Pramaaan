@@ -7,7 +7,7 @@ sources:
   - code: config/sources.yaml
   - code: apps/extension/src/popup/Popup.tsx
   - code: retrieval/image_index.py
-verified_at: 177490b
+verified_at: a5f3a3d
 ---
 
 # Live demo guide

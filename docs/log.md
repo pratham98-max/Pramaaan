@@ -57,3 +57,13 @@ branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
 - [[demo]]: restart warning as its own trap; live scores marked as unsaved; index count sourced.
 - `docs/artifacts.md`: `factdrill_pairs` overwrites the CLIP results; FINAL_REPORT and ARCHITECTURE
   now say 158 indexed images.
+
+## [2026-12-16] complete | wiki filled for all code areas, ADRs added
+
+- New pages: [[request-flow]], [[text-branch]], [[image-branch]], [[consistency-branch]],
+  [[evidence-index]], [[extension]], [[scraper]], [[evaluation]], [[storage-and-security]],
+  [[api]], [[configuration]], [[setup-and-checks]], [[development-history]].
+- Decisions: [[adr-0001-rating-only-verdict]] to [[adr-0010-non-atomic-index-rebuild]].
+- `docs-mode` changed from grow to complete. `index.md` rewritten with reading routes.
+- AGENTS.md corrected: `apps/extension/src/types/api.ts` is hand-written, `apps/extension/src/types/api.generated.ts` is
+  the generated file.

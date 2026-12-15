@@ -29,6 +29,7 @@ Read, in order, and do not skip:
 3. `DESIGN_SYSTEM.md` — before touching any UI.
 4. `docs/IMPLEMENTATION_PLAN.md` — find the current phase; work only on that phase's tasks.
 5. `docs/datasets.md` — before using or adding any dataset.
+6. `docs/index.md` — the project wiki (how the running system works, its traps) and `docs/decisions/` (why it differs from the design). Its rules: `docs/CLAUDE.md`.
 
 If these conflict with the user's latest instruction, ask or follow the user and note the conflict in the PR.
 
@@ -136,7 +137,7 @@ docker compose up --build
 
 **Never:**
 - Commit datasets, model weights (`*.pt`, `*.bin`, `*.safetensors`), FAISS indexes, or `.env` (use Git LFS/HF Hub/Drive; paths documented in `docs/artifacts.md`).
-- Edit generated files (`src/types/api.ts`, `docs/results/*`) by hand.
+- Edit generated files (`apps/extension/src/types/api.generated.ts`, `docs/results/*`) by hand. (`src/types/api.ts` is hand-written and must be kept in step with the API schema.)
 - Report metrics you did not compute.
 - Touch `main` directly or merge your own PR without CI green.
 

@@ -2,7 +2,7 @@
 title: Verdict and evidence
 type: subsystem
 created: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-16
 sources:
   - code: apps/api/routers/verify.py
   - code: apps/api/fusion/early.py
@@ -18,7 +18,7 @@ sources:
   - code: apps/api/explain/gradcam.py
   - code: apps/api/core/lang.py
   - code: retrieval/image_index.py
-verified_at: 177490b
+verified_at: a5f3a3d
 ---
 
 # Verdict and evidence
@@ -30,6 +30,10 @@ News, unrated fact-check feeds and FactDrill matches are shown as "related". A r
 image and the optional multimodal LLM are the only other things that can give a confident
 verdict; otherwise the result is "uncertain" (`apps/api/fusion/early.py:121`), and its score
 stays between 40 and 59 (`apps/api/fusion/calibrate.py:29`).
+
+Why each rule is the way it is: [[adr-0001-rating-only-verdict]], [[adr-0002-unrated-score-clamp]],
+[[adr-0003-rating-word-overlap]], [[adr-0004-accept-403-for-used-ratings]]. Where this sits in a
+request: [[request-flow]].
 
 > ⚠️ Do not let the image or caption checks move an unrated score below 40. Before this was fixed,
 > a ViT flag and a low CLIP match gave 29 labelled "uncertain", the same number the demo shows as

@@ -16,7 +16,9 @@ measured results are in the README and [docs/report/FINAL_REPORT.md](docs/report
 | Explain: SHAP/LIME, Grad-CAM | Word-removal attribution (similar deletion drop to LIME and the SHAP library, lower insertion gain, much faster) and Grad-CAM from the ViT, which does not locate edits (peak in the edit at chance rate) |
 
 How a verdict is decided, and the traps in it, are on the wiki page
-[verdict-and-evidence](docs/subsystems/verdict-and-evidence.md).
+[verdict-and-evidence](docs/subsystems/verdict-and-evidence.md). One request through the code:
+[request-flow](docs/architecture/request-flow.md). Why each departure from this design was made:
+the decision records in [docs/decisions/](docs/decisions/), listed in [docs/index.md](docs/index.md).
 
 ## 1. System overview
 
