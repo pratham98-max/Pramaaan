@@ -128,3 +128,20 @@ fact-check descriptions), so a high score measured genre, not credibility.
 
 **Result:** XLM-RoBERTa won on val but its mean per-language test macro-F1 is 0.584, below the 0.60
 bar. It is wired into the app only as an experimental signal with zero weight in the score. See `docs/results/text_style_comparison.md`.
+
+---
+
+## 8. Status of each dataset in this repository (2026-12-15)
+
+| Dataset | Status |
+|---|---|
+| X-Fact | Downloaded. Trains and tests the style model (section 7) |
+| FactDrill | Downloaded. Evidence corpus (22,371 documents); no licence stated |
+| Zenodo 11408513 (hi, mr) | Downloaded, then rejected: "fake" items are fact-check articles (section 6) |
+| BanFakeNews-2.0 | Downloaded, then rejected from the shipped model (section 6) |
+| HinFakeNews | Not obtained: the Hugging Face copy needs a login |
+| IEEE Indic set, IFND, MuMiN, COSMOS, NewsCLIPpings, CASIA, Columbia, COVER | Not obtained |
+| MMIFND (multimodal, 7 Indian languages) | Its published repository link returned "not found" |
+| Pramaan Gold v1 | Not created: the scraper was never run on live sites |
+
+The "TBD" cells in section 2 were not filled in for datasets that were never obtained.

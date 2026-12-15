@@ -1,6 +1,10 @@
 # PRD — Pramaan
 
 > Product Requirements Document · v1.0 · CDAAC Industry Project (Sr. No. 24)
+>
+> **Status (2026-12-15):** this is the original requirement set and is unchanged. Which targets
+> were met, missed or never measured is stated in the README section "What is measured, and
+> what is not" and in [docs/report/FINAL_REPORT.md](docs/report/FINAL_REPORT.md).
 
 ## 1. Product overview
 

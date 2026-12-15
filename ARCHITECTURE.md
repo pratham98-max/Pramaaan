@@ -1,5 +1,23 @@
 # ARCHITECTURE.md — Pramaan
 
+## Status: design versus what runs (2026-12-15)
+
+The rest of this document is the **design**. The running system differs in these places; the
+measured results are in the README and [docs/report/FINAL_REPORT.md](docs/report/FINAL_REPORT.md).
+
+| Design | What runs today |
+|---|---|
+| Text branch: XLM-R gives `p_fake_text` that feeds the score | XLM-R fine-tuned on X-Fact claims (macro-F1 0.58, chance 0.50), loaded from `models/style_xlmr`. Shown as experimental with highlighted words, **weight 0 in the score** |
+| Image branch: ViT + ELA + EXIF | ELA, EXIF and dHash only. No ViT weights were trained |
+| Consistency: multilingual CLIP | Not loaded; the branch reports "unavailable" and is left out of the score |
+| Evidence: LaBSE, FAISS, NLI stance | `multilingual-e5-base` over 22,371 FactDrill fact-checks (FAISS or NumPy). The NLI stance model **failed its test** and is not used: stored fact-checks are shown as "related" and are not judged |
+| Stance for live results | Decided only by a fact-checker's rating; news and unrated fact-checks are "related" |
+| Fusion: learned early-fusion MLP or cross-attention, then calibration | Hand-set rules in `apps/api/fusion/early.py`. The learned fusion code in `ml/fusion/` exists and is tested on synthetic data but is not used at run time. The score is not calibrated |
+| Explain: SHAP/LIME, Grad-CAM | Word-removal attribution (not the SHAP library) and an ELA saliency map (no ViT, so no Grad-CAM) |
+
+How a verdict is decided, and the traps in it, are on the wiki page
+[verdict-and-evidence](docs/subsystems/verdict-and-evidence.md).
+
 ## 1. System overview
 
 ```
@@ -114,8 +132,8 @@ pramaan/
    - *Metadata*: rule features — claimed date vs EXIF date, source/account age, domain reputation, URL patterns.
    - *Evidence*: claim extraction (LLM-free: sentence ranker; or MM-LLM if enabled) → embed → FAISS top-k → live lookup (Google Fact Check Tools API, news RSS/search restricted to allowlist) → dedupe → stance classification → link check.
    - *Reverse image / stale-image*: pHash against fact-check image index + reverse-image API → earliest-seen date and source. Compare with claimed date.
-3. **Fusion** — features `[text_emb, image_emb, clip_sim, meta_feats, evidence_stats]` → early fusion MLP or cross-attention block → logits.
-4. **Calibration** — temperature scaling/isotonic → probability → `score = round(100 × P(credible))`; apply evidence gate (insufficient evidence → Uncertain cap).
+3. **Fusion** *(design; today a rule-based combiner, see Status)* — features `[text_emb, image_emb, clip_sim, meta_feats, evidence_stats]` → early fusion MLP or cross-attention block → logits.
+4. **Calibration** *(design; today the score is not calibrated, see Status)* — temperature scaling/isotonic → probability → `score = round(100 × P(credible))`; apply evidence gate (insufficient evidence → Uncertain cap).
 5. **Explain** — top tokens (SHAP/LIME), Grad-CAM for ViT, reason templates populated from flags (e.g. `STALE_IMAGE`, `LOW_CLIP_SIM`, `NO_SUPPORTING_SOURCES`), localised.
 6. **Optional MM-LLM** — given post + retrieved evidence snippets only, returns structured JSON (`claim`, `supported?`, `rationale`); cross-checked against the classifier; disagreement widens uncertainty. Never allowed to introduce new URLs.
 7. **Respond** — JSON per `schemas/VerifyResponse`; heavy explanations streamed via `GET /v1/verify/{id}/explain` if > 2 s.

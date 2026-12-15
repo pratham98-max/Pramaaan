@@ -111,9 +111,12 @@ npm run lint && npm run typecheck && npm test
 
 # ML
 make data-sample           # download/prepare tiny sample sets for smoke tests
-make train-text LANG=hi    # ml/text/train.py with configs/text_hi.yaml
+make train-text LANG=hi    # SMOKE ONLY: trains on the 10-row sample, not a real model
+python -m ml.text.prepare --xfact                                   # build style-model data
+python -m ml.text.train --config ml/text/configs/style_xlmr.yaml    # train; see README for all steps
+python -m retrieval.factdrill                                       # build the FactDrill evidence index
 make eval                  # runs all evaluations → docs/results/*.json + tables
-make index                 # builds FAISS index from retrieval corpus
+make index                 # rebuilds from retrieval/index/corpus.jsonl; refuses to overwrite a model index
 
 # Whole stack
 docker compose up --build

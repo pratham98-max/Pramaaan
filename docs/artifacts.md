@@ -1,3 +1,40 @@
-# Pramaan Model & Index Artifacts
+# Pramaan Models, Indexes and Datasets
 
-> Placeholder created in Phase 0. Documents HF Hub / Drive locations for trained weights and FAISS indexes (never committed to git).
+None of these are in git. All live inside `Pramaan/` in git-ignored folders. Sizes are as seen on
+the development laptop (2026-12-15).
+
+## Base models (`models/pretrained/`, about 3.6 GB)
+
+| Folder | Source | Used for |
+|---|---|---|
+| `xlm-roberta-base` | huggingface.co/xlm-roberta-base | Style model (the one the app loads) |
+| `muril-base-cased` | huggingface.co/google/muril-base-cased | Comparison run only (it did not learn) |
+| `multilingual-e5-base` | huggingface.co/intfloat/multilingual-e5-base | Evidence search embeddings |
+| `mDeBERTa-v3-base-mnli-xnli` | huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli | NLI stance test only; **not used** by the app |
+
+## Trained and built artifacts
+
+| Path | What | Rebuild |
+|---|---|---|
+| `models/style_xlmr/` (4.2 GB with checkpoints) | Style model plus `calibration.json`. The app loads this (`config/models.yaml`, `text.model_dir`) | `python -m ml.text.train --config ml/text/configs/style_xlmr.yaml` |
+| `models/style_muril/`, `models/style_muril_zenodo/` (3.6 GB each) | Earlier comparison runs. Safe to delete; the results are in `docs/results/` | - |
+| `retrieval/index/` (229 MB) | 22,371 FactDrill documents with e5 embeddings | `python -m retrieval.factdrill` |
+
+Checkpoint folders inside `models/style_*` can be deleted to save disk; the final weights sit at
+the top of each folder.
+
+## Datasets (`data/raw/`, about 515 MB)
+
+| Folder | Source | Licence | Used for |
+|---|---|---|---|
+| `xfact/` | huggingface.co/datasets/utahnlp/x-fact | MIT | Style-model training and testing |
+| `factdrill/` | zenodo.org/records/5854856 | Not stated: research use only, do not redistribute | Evidence corpus |
+| `zenodo_indic/` | zenodo.org/records/11408513 | CC-BY-4.0 | Tried and rejected (label leak); kept for the report |
+| `banfakenews2/` | huggingface.co/datasets/hrshihab/BanFakeNews-2.0 | Apache-2.0 | Tried and rejected; kept for the report |
+
+Prepared splits go to `data/interim/` (also ignored). Details: [datasets.md](datasets.md).
+
+## Keys (never committed)
+
+`GOOGLE_FACTCHECK_API_KEY`, `NEWS_API_KEY`, `GEMINI_API_KEY` and others go in `Pramaan/.env`; see
+`.env.example`. Without the Google Fact Check key nearly every post reads "uncertain".

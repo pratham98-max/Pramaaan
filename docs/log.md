@@ -13,3 +13,12 @@ Append-only. Newest entries at the bottom.
 
 Started in grow mode: one page, [[verdict-and-evidence]], written from the code worked on in
 branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
+
+## [2026-12-15] update | repo documents brought in line with the code
+
+- README, ARCHITECTURE (status table), PRD (status note), AGENTS (commands), IMPLEMENTATION_PLAN (phase status),
+  artifacts, datasets (section 8), FINAL_REPORT (sections 3 to 9) and ERROR_ANALYSIS (EA-11 to EA-20).
+- Generated files in `docs/results/` and the design spec and plan under `docs/superpowers/` were not edited.
+- Also: removed "Phase 0" wording and the `0.1.0-stub` version, completed `.env.example`, labelled the 10-row smoke configs and
+  `make train-text`, added `make prepare-text/train-style/evidence-index`, made the smoke evaluation offline and repeatable and
+  regenerated `docs/results/`, regenerated `openapi.json` and the generated API types, excluded `.claude/` from ruff and black.

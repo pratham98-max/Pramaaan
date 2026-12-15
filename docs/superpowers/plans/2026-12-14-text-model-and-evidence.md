@@ -1,5 +1,7 @@
 # Text Model and Evidence Search Implementation Plan
 
+> **Status: carried out 2026-12-14/15, with changes.** Task 2 trained on X-Fact claims instead of Zenodo and BanFakeNews after a label leak was found. Task 4's NLI check failed its pass rule, so stored fact-checks are shown as "related" and only fact-checker ratings move the verdict. The style model has weight 0. The steps below are kept as originally written; what changed is in the design spec and in `docs/results/`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give Pramaan a real evidence search that decides the verdict, and a trained, honestly measured writing-style model.

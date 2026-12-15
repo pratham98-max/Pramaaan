@@ -8,9 +8,12 @@
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Monorepo layout, data flow, and tech stack
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — Visual tokens, typography, components, and accessibility
 - [AGENTS.md](AGENTS.md) — Engineering standards, security boundaries, and commands
-- [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) — Phased implementation roadmap
+- [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) — Phased roadmap, with a status table of what is built
+- [docs/index.md](docs/index.md) — Project wiki (how verdicts are decided, and what must not change)
+- [docs/report/FINAL_REPORT.md](docs/report/FINAL_REPORT.md) and [docs/report/ERROR_ANALYSIS.md](docs/report/ERROR_ANALYSIS.md) — Measured results and failure cases
+- [docs/artifacts.md](docs/artifacts.md) — Where models, indexes and datasets live and how to rebuild them
 
-## Quickstart (Phase 0 Scaffold)
+## Quickstart
 
 ### Backend (FastAPI)
 
