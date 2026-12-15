@@ -79,9 +79,10 @@ Drop `data/interim/casia/test/tampered/Tp_D_NNN_M_N_nat10112_nat10122_11360.jpg`
 
 ## Say this if asked
 
-> ⚠️ Do not demo "Chandrayaan-3 landed on the Moon's south pole" or "RBI has announced new 500 rupee
-> notes": both score 28 from ratings of different claims that share their words. Rehearse any other
-> post before using it.
+> ⚠️ Do not demo "Chandrayaan-3 landed on the Moon's south pole": it scores 28 from a rating of a
+> different claim that shares its words. "RBI has announced new 500 rupee notes" now scores 52
+> (uncertain): its only rating is for plastic notes that "do not feature Mahatma Gandhi", and a
+> denial in the checked claim alone now blocks the rating. Rehearse any other post before using it.
 
 - **Only a fact-checker's rating moves the verdict.** Word matching made a death hoax look credible in
   testing, and a ready-made language model failed our agreement test, so news and stored fact-checks
