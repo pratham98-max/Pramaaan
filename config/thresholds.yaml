@@ -32,7 +32,8 @@ consistency:
   # multilingual CLIP cosine below which caption and image are called mismatched: flags at most
   # 10% of correctly captioned FactDrill images (docs/results/clip_factdrill.json)
   min_similarity: 0.2127
-  # only where it was measured to work; Tamil was worse than chance, Bengali untested
+  # only where it was measured to work; Tamil was no better than chance, Bengali untested.
+  # Set with Tamil matched pairs included; 0.2255 on en/hi/mr alone (clip_factdrill.md)
   languages: ["en", "hi", "mr"]
 
 limits:

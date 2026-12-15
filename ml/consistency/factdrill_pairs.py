@@ -10,11 +10,13 @@ The threshold (at most 10% of matched pairs flagged) is set on one half of the i
 reported on the other half.
 
 Run: python -m ml.consistency.factdrill_pairs   (downloads ~200 public images, 1 request a second)
+     python -m ml.consistency.factdrill_pairs --eval-only   (re-scores the saved pairs)
 Writes data/raw/clip_eval/ and docs/results/clip_factdrill.{json,md}.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import random
@@ -30,6 +32,9 @@ WANTED = ("hi", "mr", "ta", "bn", "en")
 PER_LANG = 40
 TEXT_MODEL = "models/pretrained/clip-ViT-B-32-multilingual-v1"
 IMAGE_MODEL = "models/pretrained/clip-ViT-B-32"
+# The languages the app checks (config/thresholds.yaml, consistency.languages); they were chosen
+# from this test's per-language results, so their row below is optimistic.
+CHECKED = ("en", "hi", "mr")
 _URL = re.compile(r"https?://[^'\"\s,\]]+")
 
 
@@ -121,6 +126,7 @@ def _evaluate(pairs: list[dict[str, Any]]) -> dict[str, Any]:
 
     def scores(idx: list[int]) -> dict[str, Any]:
         out = evaluate_consistency_scores([sims[i] for i in idx], [labels[i] for i in idx])
+        low, high = _auc_interval([sims[i] for i in idx], [labels[i] for i in idx])
         flagged = [sims[i] < threshold for i in idx]
         tp = sum(f and labels[i] == 1 for f, i in zip(flagged, idx, strict=True))
         fp = sum(f and labels[i] == 0 for f, i in zip(flagged, idx, strict=True))
@@ -128,18 +134,39 @@ def _evaluate(pairs: list[dict[str, Any]]) -> dict[str, Any]:
         return {
             "pairs": len(idx),
             "roc_auc": out["roc_auc"],
+            "roc_auc_95ci": [low, high],
             "mismatch_recall_at_threshold": round(tp / max(1, pos), 4),
             "matched_flagged_at_threshold": round(fp / max(1, len(idx) - pos), 4),
         }
 
     langs = sorted({p["lang"] for p in pairs})
+    checked = sorted(sims[i] for i in calib if labels[i] == 0 and pairs[i]["lang"] in CHECKED)
     return {
         "threshold_from_calibration_half": round(float(threshold), 4),
+        "threshold_if_calibrated_on_checked_languages": round(
+            float(checked[int(0.10 * len(checked))]), 4
+        ),
         "report_half": scores(report),
+        "report_half_checked_languages": scores([i for i in report if pairs[i]["lang"] in CHECKED]),
         "report_half_by_language": {
             lang: scores([i for i in report if pairs[i]["lang"] == lang]) for lang in langs
         },
     }
+
+
+def _auc_interval(sims: list[float], labels: list[int], rounds: int = 1000) -> tuple[float, float]:
+    """95% bootstrap interval of ROC-AUC (low similarity = mismatch), resampling pairs."""
+    import numpy as np
+    from sklearn.metrics import roc_auc_score
+
+    rng = np.random.default_rng(0)
+    x, y = -np.asarray(sims), np.asarray(labels)
+    aucs = []
+    for _ in range(rounds):
+        idx = rng.integers(0, len(y), len(y))
+        if 0 < y[idx].sum() < len(idx):
+            aucs.append(roc_auc_score(y[idx], x[idx]))
+    return round(float(np.percentile(aucs, 2.5)), 3), round(float(np.percentile(aucs, 97.5)), 3)
 
 
 def render(results: dict[str, Any]) -> str:
@@ -153,13 +180,24 @@ def render(results: dict[str, Any]) -> str:
         "Easier than real out-of-context posts, where the caption is about a similar event.",
         "Rebuild: `python -m ml.consistency.factdrill_pairs`.",
         "",
-        "| Language | Pairs | ROC-AUC | Mismatches caught | Matched pairs wrongly flagged |",
+        f"The app checks only {', '.join(CHECKED)}, chosen from this table, so their row is",
+        "optimistic. Calibrated on those languages alone the threshold would be "
+        f"{results['threshold_if_calibrated_on_checked_languages']}. The app scores a whole post,",
+        "not a fact-checker's headline. Intervals: 95% bootstrap over pairs.",
+        "",
+        "| Language | Pairs | ROC-AUC (95% CI) | Mismatches caught "
+        "| Matched pairs wrongly flagged |",
         "|---|---|---|---|---|",
     ]
-    rows = {"all": results["report_half"], **results["report_half_by_language"]}
+    rows = {
+        "all": results["report_half"],
+        "+".join(CHECKED) + " (checked by the app)": results["report_half_checked_languages"],
+        **results["report_half_by_language"],
+    }
     for lang, m in rows.items():
+        low, high = m["roc_auc_95ci"]
         lines.append(
-            f"| {lang} | {m['pairs']} | {m['roc_auc']:.3f} | "
+            f"| {lang} | {m['pairs']} | {m['roc_auc']:.3f} ({low:.2f}-{high:.2f}) | "
             f"{m['mismatch_recall_at_threshold']:.3f} | {m['matched_flagged_at_threshold']:.3f} |"
         )
     return "\n".join(lines) + "\n"
@@ -167,6 +205,14 @@ def render(results: dict[str, Any]) -> str:
 
 def main() -> None:
     """Download the sample images, build pairs, evaluate, write results."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--eval-only", action="store_true", help="re-score the saved pairs")
+    if parser.parse_args().eval_only:
+        lines = (OUT / "pairs.jsonl").read_text(encoding="utf-8").splitlines()
+        old = json.loads(Path("docs/results/clip_factdrill.json").read_text(encoding="utf-8"))
+        counts = {k: old[k] for k in ("images_downloaded", "images_tried")}
+        _write({**counts, **_evaluate([json.loads(line) for line in lines if line.strip()])})
+        return
     from scraper.pipeline.image_fetch import download_and_hash_image
 
     rng = random.Random(42)
@@ -196,7 +242,10 @@ def main() -> None:
     (OUT / "pairs.jsonl").write_text(
         "\n".join(json.dumps(p, ensure_ascii=False) for p in pairs) + "\n", encoding="utf-8"
     )
-    results = {"images_downloaded": len(images), "images_tried": len(chosen), **_evaluate(pairs)}
+    _write({"images_downloaded": len(images), "images_tried": len(chosen), **_evaluate(pairs)})
+
+
+def _write(results: dict[str, Any]) -> None:
     Path("docs/results/clip_factdrill.json").write_text(
         json.dumps(results, indent=2), encoding="utf-8"
     )
