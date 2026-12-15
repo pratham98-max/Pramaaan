@@ -97,7 +97,8 @@ def build_search_keywords(text: str, max_terms: int = 6) -> str:
     seen: set[str] = set()
     for tok in tokens:
         lower = tok.lower()
-        if len(lower) < 3 or lower in _QUERY_STOPWORDS or lower in seen:
+        too_short = len(lower) < 3 and not any(ch.isdigit() for ch in lower)
+        if too_short or lower in _QUERY_STOPWORDS or lower in seen:
             continue
         seen.add(lower)
         selected.append(tok)
@@ -121,29 +122,39 @@ async def lookup_google_factcheck(
     if not key or not query.strip():
         return []
 
-    kw_query = build_search_keywords(query, max_terms=6)
-    search_terms = [query[:200]]
-    if kw_query and kw_query.lower() != query[:200].strip().lower() and len(query.split()) > 6:
-        search_terms.append(kw_query)
-
-    payload: dict[str, Any] = {}
+    # Google's search is literal: a whole post often finds nothing while a few keywords do.
+    terms = [query[:200], build_search_keywords(query, 6), build_search_keywords(query, 3)]
+    tried: set[tuple[str, str | None]] = set()
+    domains = allowlist if allowlist is not None else get_allowlisted_domains()
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-            for term in search_terms:
-                params: dict[str, str | int] = {"query": term, "key": key, "pageSize": max_results}
-                if lang:
-                    params["languageCode"] = lang
-                resp = await client.get(GOOGLE_FACTCHECK_ENDPOINT, params=params)
-                if resp.status_code != 200:
-                    continue
-                data = resp.json()
-                if isinstance(data, dict) and data.get("claims"):
-                    payload = data
-                    break
+            for term in terms:
+                for language in dict.fromkeys([lang, None]):  # then without the language filter
+                    if (term, language) in tried or not term.strip():
+                        continue
+                    tried.add((term, language))
+                    params: dict[str, str | int] = {
+                        "query": term,
+                        "key": key,
+                        "pageSize": max_results,
+                    }
+                    if language:
+                        params["languageCode"] = language
+                    resp = await client.get(GOOGLE_FACTCHECK_ENDPOINT, params=params)
+                    found = (
+                        _factcheck_candidates(resp.json(), domains)
+                        if resp.status_code == 200
+                        else []
+                    )
+                    if found:  # stop at the first search with an allowlisted fact-check
+                        return found
     except (httpx.HTTPError, ValueError):
         return []
+    return []
 
-    domains = allowlist if allowlist is not None else get_allowlisted_domains()
+
+def _factcheck_candidates(payload: Any, domains: set[str]) -> list[EvidenceCandidate]:
+    """Allowlisted fact-check reviews in one Google Fact Check Tools response."""
     candidates: list[EvidenceCandidate] = []
     for claim in payload.get("claims", []) if isinstance(payload, dict) else []:
         claim_text = str(claim.get("text", "")).strip()

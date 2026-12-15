@@ -1,0 +1,82 @@
+"""Google Fact Check search: shorter keyword queries, no language filter as a fallback."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from apps.api.evidence.link_check import validate_evidence_url
+from apps.api.evidence.live_lookup import build_search_keywords, lookup_google_factcheck
+
+POST = "5G टावर से कोरोना वायरस फैलता है"
+
+
+def test_keywords_keep_short_terms_with_digits() -> None:
+    assert build_search_keywords(POST).split()[0] == "5G"
+
+
+@pytest.mark.asyncio
+async def test_a_keyword_query_without_language_finds_what_the_sentence_misses() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    def google(request: httpx.Request) -> httpx.Response:
+        query = request.url.params["query"]
+        lang = request.url.params.get("languageCode")
+        seen.append((query, lang))
+        if query.startswith("5G") and query != POST and lang is None:
+            review = {
+                "url": "https://www.altnews.in/5g-corona-false",
+                "title": "5G does not spread coronavirus",
+                "publisher": {"name": "Alt News"},
+                "textualRating": "False",
+            }
+            return httpx.Response(200, json={"claims": [{"text": POST, "claimReview": [review]}]})
+        return httpx.Response(200, json={})
+
+    found = await lookup_google_factcheck(
+        POST, lang="hi", api_key="k", transport=httpx.MockTransport(google)
+    )
+    assert [c.publisher for c in found] == ["Alt News"]
+    assert seen[0] == (POST, "hi")  # the full post, in its language, is still tried first
+
+
+@pytest.mark.asyncio
+async def test_link_check_identifies_itself() -> None:
+    def site(request: httpx.Request) -> httpx.Response:
+        ok = request.headers.get("user-agent", "").startswith("PramaanBot/")
+        return httpx.Response(200 if ok else 403)
+
+    result = await validate_evidence_url(
+        "https://apnews.com/article/x",
+        allowlist={"apnews.com"},
+        transport=httpx.MockTransport(site),
+        require_public_dns=False,
+    )
+    assert result.ok
+
+
+@pytest.mark.asyncio
+async def test_a_403_counts_only_when_the_caller_accepts_it() -> None:
+    blocked = httpx.MockTransport(lambda _req: httpx.Response(403))
+    missing = httpx.MockTransport(lambda _req: httpx.Response(404))
+    url, allow = "https://www.boomlive.in/fact-check/x", {"boomlive.in"}
+    kw = {"allowlist": allow, "require_public_dns": False}
+    assert not (await validate_evidence_url(url, transport=blocked, **kw)).ok
+    accepted = await validate_evidence_url(url, transport=blocked, accept_forbidden=True, **kw)
+    assert accepted.ok and accepted.reason == "forbidden_accepted"
+    assert not (await validate_evidence_url(url, transport=missing, accept_forbidden=True, **kw)).ok
+
+
+def test_the_six_added_fact_checkers_are_allowlisted() -> None:
+    from apps.api.evidence.link_check import get_allowlisted_domains, is_allowlisted_url
+
+    allow = get_allowlisted_domains()
+    for url in (
+        "https://factcheck.afp.com/x",
+        "https://www.indiatoday.in/fact-check/story/x",
+        "https://www.thequint.com/news/webqoof/x",
+        "https://newsmobile.in/articles/x",
+        "https://fullfact.org/health/x",
+        "https://www.snopes.com/fact-check/x",
+    ):
+        assert is_allowlisted_url(url, allow), url

@@ -23,6 +23,7 @@ TRACKING_PARAMS = frozenset(
     }
 )
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+USER_AGENT = "PramaanBot/1.0 (+https://github.com/pratham98-max/Pramaan)"
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,7 @@ async def validate_evidence_url(
     timeout: float = 5.0,
     transport: httpx.AsyncBaseTransport | None = None,
     require_public_dns: bool = True,
+    accept_forbidden: bool = False,
 ) -> LinkCheckResult:
     """Verify an evidence URL is allowlisted, SSRF-safe, and returns HTTP 200.
 
@@ -100,6 +102,7 @@ async def validate_evidence_url(
         timeout: HTTP timeout in seconds (default 5.0 per AGENTS.md §6).
         transport: Optional httpx transport for offline/mocked testing.
         require_public_dns: When True, verifies DNS resolution is non-private/loopback.
+        accept_forbidden: When True, a 403 counts as a live page (site blocks bots).
 
     Returns:
         LinkCheckResult detailing acceptance or drop reason.
@@ -119,6 +122,7 @@ async def validate_evidence_url(
             timeout=timeout,
             follow_redirects=False,
             transport=transport,
+            headers={"User-Agent": USER_AGENT},  # some sites answer 403 to an unnamed client
         ) as client:
             for _ in range(4):
                 resp = await client.head(current_url)
@@ -150,6 +154,10 @@ async def validate_evidence_url(
                     )
                 if resp.status_code == 200:
                     return LinkCheckResult(True, 200, current_url, domain, "ok")
+                if resp.status_code == 403 and accept_forbidden:
+                    # The site answered but blocks automated checks; the page itself is not
+                    # missing. Only for links a fact-check database gave us (see verify.py).
+                    return LinkCheckResult(True, 403, current_url, domain, "forbidden_accepted")
                 return LinkCheckResult(
                     False, resp.status_code, current_url, domain, "non_200_status"
                 )

@@ -36,7 +36,6 @@ from apps.api.evidence.reverse_image import (
     evaluate_stale_image,
 )
 from apps.api.evidence.stance import post_negates
-from apps.api.explain.gradcam import generate_gradcam_overlay
 from apps.api.explain.reasons import build_reasons
 from apps.api.explain.text_shap import explain_text_shap
 from apps.api.fusion.early import combine_branch_results
@@ -134,6 +133,9 @@ async def _gather_evidence(
                     c.url,
                     transport=link_transport,
                     require_public_dns=require_public_dns,
+                    # Google Fact Check lists the publisher's own review; BOOM and others
+                    # answer 403 to every automated check (docs/report/ERROR_ANALYSIS.md EA-19).
+                    accept_forbidden=c.source_type == "factcheck_api",
                 )
                 for c in deduped
             ],
@@ -374,7 +376,8 @@ async def verify_post(
     )
     image_task = asyncio.to_thread(image_branch.predict, {"image_bytes": image_bytes})
     cons_task = asyncio.to_thread(
-        consistency_branch.predict, {"text": normalized_text, "image_bytes": image_bytes}
+        consistency_branch.predict,
+        {"text": normalized_text, "image_bytes": image_bytes, "lang": detected_lang},
     )
     meta_task = asyncio.to_thread(metadata_branch.predict, {"meta": meta_dict})
     ev_task = _gather_evidence(
@@ -431,7 +434,7 @@ async def verify_post(
     gradcam_png: str | None = None
     gradcam_alt: str | None = None
     if image_bytes is not None:
-        gcam = await asyncio.to_thread(generate_gradcam_overlay, image_bytes)
+        gcam = await asyncio.to_thread(image_branch.explain, image_bytes)
         gradcam_png = gcam.png_base64
         gradcam_alt = gcam.alt_text
 
@@ -487,6 +490,7 @@ async def verify_post(
             "pipeline": str(settings.models_config.get("version", "0.1.0")),
             "text": text_branch.model_name,
             "image": image_branch.model_name,
+            "consistency": consistency_branch.model_name,
             "retrieval": getattr(request.app.state.retriever, "version", "unknown"),
         },
         latency_ms=elapsed_ms,
