@@ -22,3 +22,8 @@ branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
 - Also: removed "Phase 0" wording and the `0.1.0-stub` version, completed `.env.example`, labelled the 10-row smoke configs and
   `make train-text`, added `make prepare-text/train-style/evidence-index`, made the smoke evaluation offline and repeatable and
   regenerated `docs/results/`, regenerated `openapi.json` and the generated API types, excluded `.claude/` from ruff and black.
+
+## [2026-12-15] update | image model, CLIP, live demo
+
+- [[verdict-and-evidence]]: Google search fallbacks, the 403 rule, CLIP languages, Grad-CAM and the
+  Chandrayaan false alarm. New [[demo]] page with posts tested end to end.

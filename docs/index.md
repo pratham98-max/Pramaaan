@@ -8,6 +8,7 @@ repository. The rules are in [`CLAUDE.md`](CLAUDE.md).
 ## Start here
 
 1. [[verdict-and-evidence]] -- how a verdict is decided, and what must not change
+2. [[demo]] -- run it and show it
 
 ---
 
@@ -33,7 +34,7 @@ _No pages yet._
 
 ## operations
 
-_No pages yet._
+- [[demo]] -- start the API and extension, and posts tested for a live demo
 
 ## history
 

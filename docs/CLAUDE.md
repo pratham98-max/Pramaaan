@@ -126,6 +126,7 @@ change this definition, fix the pathspec in
 | What changed | Page to update |
 |---|---|
 | Evidence, stance, scoring, language handling | [[verdict-and-evidence]] |
+| Allowlist, popup, startup, demo posts | [[demo]] |
 
 **Rhythm**: run `/docs-sync` right after a deploy or a release -- the moments when
 changes pile up. Do not wait to be asked.

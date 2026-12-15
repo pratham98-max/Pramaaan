@@ -7,12 +7,12 @@ The plan below is the original roadmap and is left as written. What is actually 
 | Phase | State | Notes |
 |---|---|---|
 | 0 Scaffold | Done | API, extension, CI, Docker (the image was checked by simulation, not built) |
-| 1 Data | Partly | Scraper built and unit-tested on fixtures; never run on live sites; no Pramaan gold set. FactDrill and X-Fact downloaded. HinFakeNews, IEEE Indic, MuMiN, COSMOS, CASIA not obtained |
+| 1 Data | Partly | Scraper built and unit-tested on fixtures; never run on live sites; no Pramaan gold set. FactDrill, X-Fact and CASIA v2 downloaded. HinFakeNews, IEEE Indic, MuMiN, COSMOS not obtained |
 | 2 Text | Done, weak | XLM-R/MuRIL/TF-IDF compared on X-Fact claims. Best macro-F1 0.58 (chance 0.50). Hindi/Marathi/Bengali datasets were tried and rejected for leaking the label |
-| 3 Image + consistency | Not done | ELA/EXIF/dHash and the stale-image check work. No ViT trained, mCLIP not wired, no CASIA/COSMOS evaluation |
+| 3 Image + consistency | Done, with limits | ViT trained on CASIA v2 (equal to the ELA baseline); mCLIP wired for en/hi/mr; reused-image index from FactDrill. Not tested on CASIA v1/Columbia/COVER or COSMOS |
 | 4 Fusion | Code only | Tested on synthetic data; the app uses rules instead |
 | 5 Evidence | Done, with limits | e5 + FAISS over FactDrill (Recall@5 0.84 whole text, 0.52 first sentence). NLI stance failed its gate, so matches are shown but not judged |
-| 6 Explainability | Partly | Word highlights and reasons in five languages. No SHAP library, no Grad-CAM, no user study |
+| 6 Explainability | Mostly | Word highlights (compared with LIME and the SHAP library), Grad-CAM from the ViT, reasons in five languages. No user study |
 | 7 API | Done | Parallel branches, cache, rate limit, feedback and admin review |
 | 8 Extension | Done | Built and tested in a copy; not exercised in a real browser during this review |
 | 9 Evaluation and report | Partly | See [docs/report/FINAL_REPORT.md](report/FINAL_REPORT.md). `make eval` writes smoke-test numbers only |

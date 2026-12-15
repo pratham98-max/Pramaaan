@@ -139,8 +139,9 @@ bar. It is wired into the app only as an experimental signal with zero weight in
 | FactDrill | Downloaded. Evidence corpus (22,371 documents); no licence stated |
 | Zenodo 11408513 (hi, mr) | Downloaded, then rejected: "fake" items are fact-check articles (section 6) |
 | BanFakeNews-2.0 | Downloaded, then rejected from the shipped model (section 6) |
+| CASIA v2 (copy: huggingface.co/datasets/KhangTruong/Casia-v2.0) | Downloaded. Trains and tests the image tampering model; no licence stated, research use only |
 | HinFakeNews | Not obtained: the Hugging Face copy needs a login |
-| IEEE Indic set, IFND, MuMiN, COSMOS, NewsCLIPpings, CASIA, Columbia, COVER | Not obtained |
+| IEEE Indic set, IFND, MuMiN, COSMOS, NewsCLIPpings, CASIA v1, Columbia, COVER | Not obtained |
 | MMIFND (multimodal, 7 Indian languages) | Its published repository link returned "not found" |
 | Pramaan Gold v1 | Not created: the scraper was never run on live sites |
 

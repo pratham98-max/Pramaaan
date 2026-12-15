@@ -11,6 +11,8 @@ the development laptop (2026-12-15).
 | `muril-base-cased` | huggingface.co/google/muril-base-cased | Comparison run only (it did not learn) |
 | `multilingual-e5-base` | huggingface.co/intfloat/multilingual-e5-base | Evidence search embeddings |
 | `mDeBERTa-v3-base-mnli-xnli` | huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli | NLI stance test only; **not used** by the app |
+| `vit-base-patch16-224` | huggingface.co/google/vit-base-patch16-224 | Base for the image tampering model |
+| `clip-ViT-B-32-multilingual-v1`, `clip-ViT-B-32` | huggingface.co/sentence-transformers | Image-caption match (text and image towers) |
 
 ## Trained and built artifacts
 
@@ -19,6 +21,8 @@ the development laptop (2026-12-15).
 | `models/style_xlmr/` (4.2 GB with checkpoints) | Style model plus `calibration.json`. The app loads this (`config/models.yaml`, `text.model_dir`) | `python -m ml.text.train --config ml/text/configs/style_xlmr.yaml` |
 | `models/style_muril/`, `models/style_muril_zenodo/` (3.6 GB each) | Earlier comparison runs. Safe to delete; the results are in `docs/results/` | - |
 | `retrieval/index/` (229 MB) | 22,371 FactDrill documents with e5 embeddings | `python -m retrieval.factdrill` |
+| `retrieval/index/image_hashes.jsonl` | 161 fact-checked image hashes for the reused-image check | `python -m retrieval.image_index` |
+| `models/image_vit/` | Image tampering model (top-level weights; `checkpoint-*` can be deleted) | `python -m ml.image.train_casia` |
 
 Checkpoint folders inside `models/style_*` can be deleted to save disk; the final weights sit at
 the top of each folder.
@@ -31,6 +35,8 @@ the top of each folder.
 | `factdrill/` | zenodo.org/records/5854856 | Not stated: research use only, do not redistribute | Evidence corpus |
 | `zenodo_indic/` | zenodo.org/records/11408513 | CC-BY-4.0 | Tried and rejected (label leak); kept for the report |
 | `banfakenews2/` | huggingface.co/datasets/hrshihab/BanFakeNews-2.0 | Apache-2.0 | Tried and rejected; kept for the report |
+| `casia_v2/` (3.3 GB) | huggingface.co/datasets/KhangTruong/Casia-v2.0 | Not stated: research use only | Image model; prepared copies in `data/interim/casia/` |
+| `clip_eval/` | 160 images fetched from FactDrill fact-check pages | Publishers' copyright: do not redistribute | Image-caption test and the reused-image index |
 
 Prepared splits go to `data/interim/` (also ignored). Details: [datasets.md](datasets.md).
 

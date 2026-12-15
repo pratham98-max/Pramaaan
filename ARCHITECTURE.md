@@ -8,12 +8,12 @@ measured results are in the README and [docs/report/FINAL_REPORT.md](docs/report
 | Design | What runs today |
 |---|---|
 | Text branch: XLM-R gives `p_fake_text` that feeds the score | XLM-R fine-tuned on X-Fact claims (macro-F1 0.58, chance 0.50), loaded from `models/style_xlmr`. Shown as experimental with highlighted words, **weight 0 in the score** |
-| Image branch: ViT + ELA + EXIF | ELA, EXIF and dHash only. No ViT weights were trained |
-| Consistency: multilingual CLIP | Not loaded; the branch reports "unavailable" and is left out of the score |
+| Image branch: ViT + ELA + EXIF | ViT fine-tuned on CASIA v2 (`models/image_vit`) with ELA, EXIF and dHash. On held-out CASIA it is no better than the ELA baseline (accuracy 0.781 both) |
+| Consistency: multilingual CLIP | Loaded from `models/pretrained/clip-*`; checked only for en, hi, mr (Tamil measured worse than chance, Bengali untested), threshold from `config/thresholds.yaml` |
 | Evidence: LaBSE, FAISS, NLI stance | `multilingual-e5-base` over 22,371 FactDrill fact-checks (FAISS or NumPy). The NLI stance model **failed its test** and is not used: stored fact-checks are shown as "related" and are not judged |
-| Stance for live results | Decided only by a fact-checker's rating; news and unrated fact-checks are "related" |
+| Stance for live results | Decided only by a fact-checker's rating; news and unrated fact-checks are "related". Reused images are matched against 161 fact-checked FactDrill images |
 | Fusion: learned early-fusion MLP or cross-attention, then calibration | Hand-set rules in `apps/api/fusion/early.py`. The learned fusion code in `ml/fusion/` exists and is tested on synthetic data but is not used at run time. The score is not calibrated |
-| Explain: SHAP/LIME, Grad-CAM | Word-removal attribution (not the SHAP library) and an ELA saliency map (no ViT, so no Grad-CAM) |
+| Explain: SHAP/LIME, Grad-CAM | Word-removal attribution (as faithful as LIME and the SHAP library in a comparison, and faster) and Grad-CAM from the ViT |
 
 How a verdict is decided, and the traps in it, are on the wiki page
 [verdict-and-evidence](docs/subsystems/verdict-and-evidence.md).

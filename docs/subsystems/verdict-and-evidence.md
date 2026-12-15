@@ -12,7 +12,11 @@ sources:
   - code: apps/api/evidence/reverse_image.py
   - code: apps/api/core/lang.py
   - code: config/thresholds.yaml
-verified_at: a442233
+  - code: config/sources.yaml
+  - code: apps/api/evidence/link_check.py
+  - code: apps/api/branches/consistency.py
+  - code: apps/api/explain/gradcam.py
+verified_at: e28a58b
 ---
 
 # Verdict and evidence
@@ -55,7 +59,17 @@ If the post's sentences about the checked claim deny something that claim does n
 not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
 
 > ⚠️ That check is one-way and misses Tamil suffix negation and the spelling "नही". A rating
-> for a similar but different claim can still set the verdict.
+> for a similar but different claim can still set the verdict: "Chandrayaan-3 landed on the Moon's
+> south pole" (true) scores 20 from ratings of fake landing videos (`docs/report/ERROR_ANALYSIS.md`,
+> EA-21).
+
+Google's search is literal, so the lookup tries the whole post, then 6 and 3 keywords, each with
+and without the language filter, and stops at the first allowlisted rating
+(`apps/api/evidence/live_lookup.py:110`).
+
+> ⚠️ Link checks send an identifying User-Agent (AP News answers 403 without one) and accept a 403
+> only for ratings from Google Fact Check (`apps/api/routers/verify.py:138`), because BOOM blocks
+> every automated check. Accepting 403 for news or stored documents would show dead links.
 
 ## Other traps
 
@@ -68,6 +82,14 @@ not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentenc
 
 > ⚠️ A stale image is flagged only when the post has a claimed date
 > (`apps/api/evidence/reverse_image.py:230`). Falling back to today flags every old photo.
+
+> ⚠️ The image-caption check runs only for the languages in `config/thresholds.yaml`
+> (`consistency.languages`: en, hi, mr). Tamil scored worse than chance and Bengali is untested;
+> adding them would put wrong "caption does not match" warnings on posts.
+
+> ⚠️ The heatmap is Grad-CAM only when a ViT is loaded (`apps/api/explain/gradcam.py:76`); its alt
+> text then starts "Grad-CAM". The `pytorch_grad_cam` package must be installed after the CUDA build
+> of torch, or it replaces torch with a CPU-only version (`requirements-ml.txt`).
 
 > ⚠️ `models/`, `retrieval/index/` and `data/raw/` are not in git. The app and tests fall back
 > without them, so a green test run does not show the real model or index working. Build

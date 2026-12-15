@@ -2,9 +2,9 @@
 
 > CDAAC Industry Project (Sr. No. 24) · Multimodal Regional-Language Misinformation Verification
 >
-> **Status 2026-12-15:** the text model, evidence search, API and extension are built and tested. The image
-> model, image-text matching and learned fusion are **not** trained, and several PRD targets were missed or
-> could not be measured. This report states what was measured and where. Plain-language summary: README,
+> **Status 2026-12-15:** the text model, evidence search, image tampering model, image-caption match, API
+> and extension are built, measured and tested end to end with live fact-check lookups. Learned fusion is
+> **not** trained, and several PRD targets were missed or could not be measured. This report states what was measured and where. Plain-language summary: README,
 > section "What is measured, and what is not".
 
 ---
@@ -43,7 +43,7 @@ Full dataset cards, unified schemas (`RawPost`, `GoldItem`), binary label mappin
 ## 4. Method (as built)
 
 1. **Text branch (`ml/text/`, `apps/api/branches/text.py`)**: `xlm-roberta-base` fine-tuned on 10,124 X-Fact claims in 12 languages, balanced per (language, site), with temperature scaling fitted on validation data. Compared with a TF-IDF baseline and MuRIL. It is shown in the app as an *experimental writing-style signal* with highlighted words and **has no effect on the verdict**.
-2. **Image branch (`ml/image/`, `apps/api/branches/image.py`)**: ELA statistics, EXIF extraction (before stripping), 64-bit dHash and the `STALE_IMAGE` check (flagged only when the post has a claimed date, more than 30 days after the earliest appearance). A ViT classifier can be trained with `ml/image/vit_train.py` but **no weights exist**. The multilingual CLIP consistency branch is **not loaded** and reports "unavailable".
+2. **Image branch (`ml/image/`, `apps/api/branches/image.py`)**: ELA statistics, EXIF extraction (before stripping), 64-bit dHash, and `google/vit-base-patch16-224` fine-tuned on CASIA v2 (`ml/image/prepare_casia.py`, `ml/image/train_casia.py`). Every image is re-saved as JPEG first, because all authentic CASIA images are JPEG and most tampered ones TIFF, and the split is by source photo so no scene is in two splits. The `STALE_IMAGE` check compares the claimed date with EXIF and with an index of 161 fact-checked FactDrill images (`retrieval/image_index.py`); it needs a claimed date. Image-caption match uses multilingual CLIP (`clip-ViT-B-32-multilingual-v1` with `clip-ViT-B-32`), only for English, Hindi and Marathi, where it was measured to work.
 3. **Verdict (`apps/api/fusion/early.py`)**: hand-set rules, not a trained or calibrated model. Only a fact-checker's rating (Google Fact Check, or a labelled stored document) can mark a post supported or contradicted; news and unrated fact-checks are "related". Without a confirming rating, or a reused image, or the optional AI model flagging the image, the result is "uncertain" (score at most 59). The learned fusion code in `ml/fusion/` was tested on synthetic data only and is not used at run time.
 4. **Evidence engine (`retrieval/`, `apps/api/evidence/`)**: `multilingual-e5-base` embeddings of 22,371 FactDrill fact-checks, searched with FAISS (NumPy fallback); live Google Fact Check and allowlisted news and RSS lookups; SSRF-safe link validation against [config/sources.yaml](../../config/sources.yaml); optional Gemini verifier (`USE_MM_LLM=false` by default). Stored matches are displayed but not judged.
 
@@ -58,10 +58,14 @@ Full dataset cards, unified schemas (`RawPost`, `GoldItem`), binary label mappin
 | Agreement model (mDeBERTa NLI) | **Gate failed.** On the fact-check of the claim itself it said "contradicts" 12.7% of the time (needed 70%); 4 of 6 similar-event pairs wrongly "contradicts"; 26 of 30 hand-written pairs right | Not used; stored matches shown as "related" ([stance_eval.json](../results/stance_eval.json)) |
 | Writing-style model | XLM-R mean per-language macro-F1 0.584, TF-IDF 0.563, MuRIL 0.334 (chance 0.50). 33% of real test claims flagged misleading | Weak; overall macro-F1 0.594 is no better than TF-IDF's 0.595. One untuned 3-epoch run each ([text_style_comparison.md](../results/text_style_comparison.md)) |
 | Hindi / Marathi / Bangla misleading recall (X-Fact, never trained on) | XLM-R 0.631 / 0.575 / 0.711 | Marathi target of 0.75 was on the PRD gold set, which does not exist: **not measured there**, and below 0.75 on X-Fact. False alarms are not measurable (one true claim in these sets) |
-| Link validation | In a 40-claim sample, 28 of 141 links were dropped: 16 were `hindi.boomlive.in` returning 403, 11 were not on the allowlist, 1 failed | 21% of indexed documents are not on the allowlist at all |
+| Link validation | Before the fix, a 40-claim sample lost 28 of 141 links: 16 `hindi.boomlive.in` 403s, 11 off the allowlist, 1 failure | Now: an identifying User-Agent (AP News answered 403 without one), 403 accepted for Google Fact Check ratings, six fact-checkers added. 1.6% of FactDrill documents remain off the allowlist (was 21%) |
+| Image tampering (ViT) | Held-out CASIA v2 (1,108 images): accuracy 0.781, macro-F1 0.753, tampered recall 0.677, real images flagged 0.168. ELA baseline: 0.781 / 0.753 / 0.679 / 0.170 | **The ViT is no better than six ELA/EXIF features.** Recall is similar for tampered images first saved as TIFF (0.70) and JPEG (0.63), and re-saving the test set at JPEG 75 changes little, so it is not just spotting format. Other datasets untested ([image_casia.md](../results/image_casia.md)) |
+| Image-caption match (CLIP) | 162 pairs (81 images, own or another same-language headline), threshold from the other half: ROC-AUC 0.765 overall; en 0.963, hi 0.826, mr 0.758, ta 0.386 | Catches 58% of mismatches, flags 17% of matched pairs. Tamil worse than chance and Bengali untested (no images downloaded), so only en/hi/mr are checked ([clip_factdrill.md](../results/clip_factdrill.md)) |
+| Explanations | 60 X-Fact claims: deletion drop / insertion gain, word removal 0.101 / 0.084 (112 ms), LIME 0.109 / 0.117 (438 ms), SHAP library 0.099 / 0.110 (2,917 ms) | Similar faithfulness; the app keeps word removal for speed ([explain_xlmr.md](../results/explain_xlmr.md)) |
+| Live end-to-end check | With a Google Fact Check key: "Drinking hot water kills the coronavirus" 24, "5G कोरोना वायरस" 24, "Garlic cures coronavirus" 18, "Mumbai local trains will be shut down from tomorrow" 18; an indexed 2019 image posted as "today in Pune" (Marathi) 28 with the reused-image reason | **False alarm:** "Chandrayaan-3 landed on the Moon's south pole" (true) 20, from ratings of fake landing videos (ERROR_ANALYSIS EA-21). Typical request 2-6 s |
 | API speed | Median 0.83 s, p95 3.3 s per request on a laptop with the real model, mostly link checks (implementer measurement, not in `docs/results/`) | 40 claims only; text-only and text-plus-image requests were not timed separately, so the PRD P1/P2 targets are not formally checked |
 | Tests | 159 Python tests and 8 extension tests pass; ruff, black, mypy clean | Also pass without the models and index |
-| **Not done** | ViT cross-dataset results, CLIP AUC on COSMOS, learned-fusion ablations on real data, MM-LLM ablation, user study (n >= 15) | `make eval` and the `*_sample*` files in `docs/results/` are smoke tests on tiny or synthetic data: do not quote them as results |
+| **Not done** | ViT on CASIA v1 / Columbia / COVER, CLIP on COSMOS, learned fusion on real data, MM-LLM ablation, user study (n >= 15) | `make eval` and the `*_sample*` files in `docs/results/` are smoke tests on tiny or synthetic data: do not quote them as results |
 
 Known measurement flaws are listed in [ERROR_ANALYSIS.md](ERROR_ANALYSIS.md).
 
@@ -69,8 +73,8 @@ Known measurement flaws are listed in [ERROR_ANALYSIS.md](ERROR_ANALYSIS.md).
 
 ## 6. Explainability (as built)
 
-- **Text attributions**: word-removal attribution (`text_shap.py`; not the SHAP library) shown as highlighted words with the experimental model; a LIME-style surrogate (`text_lime.py`) exists but is not wired into the API. Deletion/insertion checks ([explain_fidelity.json](../results/explain_fidelity.json)) come from a 10-text smoke run on a toy model.
-- **Image saliency**: no ViT weights exist, so the overlay is an ELA saliency map, not Grad-CAM, with alt text and an opacity slider.
+- **Text attributions**: word-removal attribution (`text_shap.py`) shown as highlighted words with the experimental model. Compared with LIME and the SHAP library (partition explainer, sub-word scores summed per word) on the trained XLM-R: all three are similarly faithful, and word removal is the fastest ([explain_xlmr.md](../results/explain_xlmr.md)).
+- **Image saliency**: Grad-CAM for the "tampered" class from the fine-tuned ViT (`apps/api/explain/gradcam.py`), with the alt text saying so; an ELA map is shown, and labelled as such, only when no ViT is loaded.
 - **Localized reasons**: up to 5 plain-language bullets in `en, mr, hi, ta, bn`. The Hindi, Marathi, Tamil and Bengali wording has not been checked by a native speaker.
 - **User study (n >= 15)**: not done.
 
@@ -93,15 +97,16 @@ Known measurement flaws are listed in [ERROR_ANALYSIS.md](ERROR_ANALYSIS.md).
   - `STALE_IMAGE` depends on EXIF availability or prior indexing of archival visuals in local pHash / external reverse search, and on the post having a claimed date.
   - Without a Google Fact Check API key nearly every post reads "uncertain"; the verdict rests on fact-checker ratings, which is a deliberate choice after word-matching produced confidently wrong verdicts (see ERROR_ANALYSIS EA-13).
   - A rating for a similar but different claim can still set the verdict, and negation handling is one-way and English-centred.
-  - Evidence from FactDrill covers 2013-2020 only, and 21% of its documents are on sites outside the allowlist.
+  - Evidence from FactDrill covers 2013-2020 only, and 1.6% of its documents are on sites outside the allowlist.
+  - The image model is tested only on CASIA v2; the image-caption check only on fact-checked images (easier than real out-of-context posts), and not for Tamil or Bengali.
 
 ---
 
 ## 9. Future Work
 
-- Train and test the ViT tampering model on CASIA, and wire the multilingual CLIP match; both need dataset downloads that were not approved or available.
+- Test the ViT on other datasets (CASIA v1, Columbia, COVER) and real social-media photos, and CLIP on COSMOS and Indic out-of-context pairs.
 - Build a hand-labelled Marathi set with true and false claims in the same style (the only proper fix for the writing-style model), with inter-annotator kappa.
 - Replace word matching in the stance step with a model that passes the test in `ml/text/eval_evidence.py --stance`; the first candidate failed.
 - Tune the XLM-R run (learning rate, epochs, more Indic data); the reported numbers are one untuned run.
-- Fix the allowlist gap (needs approval to change `config/sources.yaml`) and the `hindi.boomlive.in` 403.
+- Match the post to the checked claim more strictly before applying a rating (the Chandrayaan false alarm).
 - Add Telugu, Kannada, Malayalam; quantized ONNX exports; keyframes for short video.
