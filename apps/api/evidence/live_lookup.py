@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import os
 import re
@@ -21,6 +22,7 @@ from apps.api.evidence.link_check import (
     strip_tracking_params,
 )
 from apps.api.evidence.retrieve import EvidenceCandidate
+from apps.api.evidence.stance import content_tokens
 
 GOOGLE_FACTCHECK_ENDPOINT = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
 NEWSAPI_ENDPOINT = "https://newsapi.org/v2/everything"
@@ -116,8 +118,12 @@ async def lookup_google_factcheck(
     timeout: float = 5.0,
     transport: httpx.AsyncBaseTransport | None = None,
     allowlist: set[str] | None = None,
+    budget: float = 8.0,
 ) -> list[EvidenceCandidate]:
-    """Query Google Fact Check Tools API and return allowlisted EvidenceCandidates."""
+    """Query Google Fact Check Tools API and return allowlisted EvidenceCandidates.
+
+    Up to six searches run one after another; no new one starts after `budget` seconds.
+    """
     key = api_key if api_key is not None else os.getenv("GOOGLE_FACTCHECK_API_KEY", "").strip()
     if not key or not query.strip():
         return []
@@ -125,6 +131,7 @@ async def lookup_google_factcheck(
     # Google's search is literal: a whole post often finds nothing while a few keywords do.
     terms = [query[:200], build_search_keywords(query, 6), build_search_keywords(query, 3)]
     tried: set[tuple[str, str | None]] = set()
+    deadline = time.monotonic() + budget
     domains = allowlist if allowlist is not None else get_allowlisted_domains()
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
@@ -132,6 +139,8 @@ async def lookup_google_factcheck(
                 for language in dict.fromkeys([lang, None]):  # then without the language filter
                     if (term, language) in tried or not term.strip():
                         continue
+                    if time.monotonic() > deadline:
+                        return []
                     tried.add((term, language))
                     params: dict[str, str | int] = {
                         "query": term,
@@ -140,17 +149,37 @@ async def lookup_google_factcheck(
                     }
                     if language:
                         params["languageCode"] = language
-                    resp = await client.get(GOOGLE_FACTCHECK_ENDPOINT, params=params)
-                    found = (
-                        _factcheck_candidates(resp.json(), domains)
-                        if resp.status_code == 200
-                        else []
-                    )
+                    try:
+                        resp = await client.get(GOOGLE_FACTCHECK_ENDPOINT, params=params)
+                        payload = resp.json() if resp.status_code == 200 else {}
+                    except (httpx.HTTPError, ValueError):
+                        continue  # one failed search should not end the others
+                    found = _factcheck_candidates(payload, domains)
                     if found:  # stop at the first search with an allowlisted fact-check
-                        return found
+                        return _drop_loose_ratings(query, found)
     except (httpx.HTTPError, ValueError):
         return []
     return []
+
+
+# Google returns claims that share words with the search, not necessarily the post's claim:
+# "Chandrayaan landing video is fake" for "Chandrayaan-3 landed", "animal cells" for "a photo of
+# an animal". A rating counts only if the checked claim covers half the post's content words and
+# at least two of them. ponytail: word overlap; a claim-matching model would be stricter.
+RATING_MIN_OVERLAP = 0.5
+RATING_MIN_SHARED_WORDS = 2
+
+
+def _drop_loose_ratings(post: str, found: list[EvidenceCandidate]) -> list[EvidenceCandidate]:
+    """Keep every hit, but only as "related" unless its checked claim matches the post."""
+    post_tokens = content_tokens(post)
+    kept: list[EvidenceCandidate] = []
+    for c in found:
+        shared = post_tokens & content_tokens(c.snippet)
+        if len(shared) < max(RATING_MIN_SHARED_WORDS, RATING_MIN_OVERLAP * len(post_tokens)):
+            c = dataclasses.replace(c, verdict_hint=None)
+        kept.append(c)
+    return kept
 
 
 def _factcheck_candidates(payload: Any, domains: set[str]) -> list[EvidenceCandidate]:

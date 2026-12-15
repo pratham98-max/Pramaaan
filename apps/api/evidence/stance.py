@@ -188,7 +188,7 @@ _STANCE_STOPWORDS = frozenset(
 )
 
 
-def _content_tokens(text: str) -> set[str]:
+def content_tokens(text: str) -> set[str]:
     return {
         t.lower()
         for t in WORD_RE.findall(text)
@@ -233,10 +233,10 @@ def post_negates(post: str, checked_claim: str) -> bool:
     Only the post's sentences about the checked claim count: a "not" elsewhere in the post says
     nothing about it. With no such sentence (or no checked claim text) the whole post is used.
     """
-    checked = _content_tokens(checked_claim)
+    checked = content_tokens(checked_claim)
     need = min(2, len(checked))
     parts = [p for p in SENTENCE_SPLIT_RE.split(post) if p.strip()]
-    about = [p for p in parts if need and len(_content_tokens(p) & checked) >= need]
+    about = [p for p in parts if need and len(content_tokens(p) & checked) >= need]
     return bool(_cues(" . ".join(about) if about else post) - _cues(checked_claim))
 
 
@@ -265,8 +265,8 @@ class LexicalStanceClassifier:
         source_type: str = "corpus",
     ) -> EvidenceStance:
         """Word overlap only drops off-topic hits; the stance comes from the rating alone."""
-        claim_tokens = _content_tokens(claim)
-        ev_tokens = _content_tokens(evidence_text)
+        claim_tokens = content_tokens(claim)
+        ev_tokens = content_tokens(evidence_text)
         shared = claim_tokens & ev_tokens
         overlap = (len(shared) / max(1, len(claim_tokens))) if claim_tokens else 0.0
         jaccard = (len(shared) / max(1, len(claim_tokens | ev_tokens))) if shared else 0.0

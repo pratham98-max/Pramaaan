@@ -40,6 +40,82 @@ async def test_a_keyword_query_without_language_finds_what_the_sentence_misses()
     assert seen[0] == (POST, "hi")  # the full post, in its language, is still tried first
 
 
+def _rated(claim_text: str) -> httpx.Response:
+    review = {
+        "url": "https://www.altnews.in/rbi-notes-false",
+        "title": claim_text,
+        "publisher": {"name": "Alt News"},
+        "textualRating": "False",
+    }
+    return httpx.Response(200, json={"claims": [{"text": claim_text, "claimReview": [review]}]})
+
+
+@pytest.mark.asyncio
+async def test_a_keyword_hit_about_another_claim_loses_its_rating() -> None:
+    post = "RBI has announced new 500 rupee notes with a fresh green design from next Monday"
+
+    def google(request: httpx.Request) -> httpx.Response:
+        if request.url.params["query"] == post:
+            return httpx.Response(200, json={})
+        return _rated("RBI to withdraw 500 rupee notes")  # shares the keywords, not the claim
+
+    found = await lookup_google_factcheck(
+        post, lang="en", api_key="k", transport=httpx.MockTransport(google)
+    )
+    assert [(c.publisher, c.verdict_hint) for c in found] == [("Alt News", None)]
+
+
+@pytest.mark.asyncio
+async def test_a_one_word_match_loses_its_rating_even_for_the_whole_post() -> None:
+    def google(request: httpx.Request) -> httpx.Response:
+        return _rated("Lab-grown meat is made out of cancerous animal cells")
+
+    found = await lookup_google_factcheck(
+        "A photo of an animal", lang="en", api_key="k", transport=httpx.MockTransport(google)
+    )
+    assert [c.verdict_hint for c in found] == [None]
+
+
+@pytest.mark.asyncio
+async def test_a_hit_covering_half_the_post_keeps_its_rating() -> None:
+    post = "RBI has announced new 500 rupee notes"
+
+    def google(request: httpx.Request) -> httpx.Response:
+        return _rated("RBI to withdraw 500 rupee notes")
+
+    found = await lookup_google_factcheck(
+        post, lang="en", api_key="k", transport=httpx.MockTransport(google)
+    )
+    assert [c.verdict_hint for c in found] == ["False"]
+
+
+@pytest.mark.asyncio
+async def test_one_failed_search_does_not_stop_the_others() -> None:
+    def google(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("languageCode"):
+            raise httpx.ConnectTimeout("slow")
+        return _rated(POST)
+
+    found = await lookup_google_factcheck(
+        POST, lang="hi", api_key="k", transport=httpx.MockTransport(google)
+    )
+    assert [c.verdict_hint for c in found] == ["False"]
+
+
+@pytest.mark.asyncio
+async def test_no_search_starts_after_the_budget() -> None:
+    calls: list[str] = []
+
+    def google(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.params["query"])
+        return httpx.Response(200, json={})
+
+    await lookup_google_factcheck(
+        POST, lang="hi", api_key="k", budget=-1, transport=httpx.MockTransport(google)
+    )
+    assert calls == []
+
+
 @pytest.mark.asyncio
 async def test_link_check_identifies_itself() -> None:
     def site(request: httpx.Request) -> httpx.Response:
