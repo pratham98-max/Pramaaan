@@ -41,7 +41,7 @@
   "verdict.meterText": "100 में से {{score}}, {{band}}",
   "uncertain.notice": "इस पर अभी विश्वसनीय स्रोत नहीं मिले हैं। सावधानी बरतें।",
   "result.reasonsTitle": "मुख्य कारण",
-  "result.stubNotice": "चरण 0 पूर्वावलोकन (मॉक सिग्नल)।",
+  "result.stubNotice": "डेमो डेटा: यह नमूना परिणाम है, वास्तविक जाँच नहीं।",
   "why.branchesTitle": "शाखा संकेत",
   "why.branch.text": "पाठ (प्रायोगिक)",
   "why.branch.image": "छवि",

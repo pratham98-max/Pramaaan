@@ -41,7 +41,7 @@
   "verdict.meterText": "১০০-এর মধ্যে {{score}}, {{band}}",
   "uncertain.notice": "এ বিষয়ে এখনো নির্ভরযোগ্য উৎস পাওয়া যায়নি। সতর্ক থাকুন।",
   "result.reasonsTitle": "মূল কারণ",
-  "result.stubNotice": "ধাপ ০ প্রিভিউ (নমুনা সংকেত)।",
+  "result.stubNotice": "ডেমো ডেটা: এটি নমুনা ফলাফল, প্রকৃত যাচাই নয়।",
   "why.branchesTitle": "শাখা সংকেত",
   "why.branch.text": "লেখা (পরীক্ষামূলক)",
   "why.branch.image": "ছবি",

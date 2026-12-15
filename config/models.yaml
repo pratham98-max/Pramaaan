@@ -1,5 +1,5 @@
 # Model registry configuration (loaded once at API lifespan startup)
-version: "0.1.0-stub"
+version: "0.2.0"
 
 text:
   model_dir: "models/style_xlmr" # experimental: shown to the user, no weight in the verdict

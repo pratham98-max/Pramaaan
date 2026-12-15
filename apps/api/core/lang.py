@@ -41,7 +41,7 @@ def normalize_text(text: str) -> str:
 
 
 def detect_language(text: str) -> SupportedLang:
-    """Detect script-level language among en, mr, hi, ta, bn for Phase 0 stub."""
+    """Detect the language among en, mr, hi, ta, bn from its script (see is_marathi)."""
     devanagari_count = 0
     tamil_count = 0
     bengali_count = 0

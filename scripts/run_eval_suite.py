@@ -90,6 +90,11 @@ async def _measure_api_latency(runs: int = 5) -> dict[str, dict[str, float]]:
 
     async with app.router.lifespan_context(app):
         app.state.db_session_factory = None
+        # No live lookups: the timing covers the pipeline, not the network.
+        empty_http = httpx.MockTransport(lambda _req: httpx.Response(200, json={}))
+        app.state.factcheck_transport = empty_http
+        app.state.news_transport = empty_http
+        app.state.rss_transport = empty_http
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             for idx in range(runs):
@@ -263,8 +268,9 @@ def run_eval_suite(
         [
             "# Pramaan Evaluation Summary (CPU / Smoke Fixtures)",
             "",
-            "> Note: Metrics below were computed on local smoke fixtures and CPU baselines. ",
-            "> Full GPU Colab runs and the n >= 15 user study remain `TBD` until executed.",
+            "> Note: every row below is a smoke test on a tiny or synthetic sample (8 to 12 rows).",
+            "> None of them measures model quality. For real results see the README section",
+            '> "What is measured, and what is not" and `docs/report/FINAL_REPORT.md`.',
             "",
             "| Area | Scope | Key Result |",
             "|---|---|---|",
@@ -303,7 +309,7 @@ def run_eval_suite(
                 f"Text+Img p50 `{latency_res['text_and_image']['p50_ms']} ms` "
                 f"(p95 `{latency_res['text_and_image']['p95_ms']} ms`) |"
             ),
-            "| Full Colab XLM-R / ViT / MM-LLM / User Study | Held-out benchmarks | `TBD` |",
+            "| ViT, CLIP, fusion on real data, MM-LLM, user study | Held-out | Not done |",
             "",
         ]
     )

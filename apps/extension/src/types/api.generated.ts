@@ -152,6 +152,8 @@ export interface components {
             text: string;
             /** Image */
             image?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Meta */
             meta?: string | null;
         };

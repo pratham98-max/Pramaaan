@@ -41,7 +41,7 @@
   "verdict.meterText": "100 இல் {{score}}, {{band}}",
   "uncertain.notice": "இதற்கு நம்பகமான ஆதாரங்கள் இன்னும் கிடைக்கவில்லை. கவனத்துடன் அணுகவும்.",
   "result.reasonsTitle": "முக்கிய காரணங்கள்",
-  "result.stubNotice": "கட்டம் 0 முன்னோட்டம் (மாதிரி தரவு).",
+  "result.stubNotice": "டெமோ தரவு: இது மாதிரி முடிவு, உண்மையான சோதனை அல்ல.",
   "why.branchesTitle": "பிரிவு சிக்னல்கள்",
   "why.branch.text": "உரை (பரிசோதனை)",
   "why.branch.image": "படம்",
