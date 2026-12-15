@@ -92,12 +92,12 @@ class LocalPHashBackend:
         self.max_hamming = max_hamming
         self.entries: list[dict[str, str]] = []
         if index_path is not None and index_path.exists():
-            # errors="replace": bad bytes become a line that fails to parse and is skipped.
-            with index_path.open("r", encoding="utf-8", errors="replace") as fh:
-                for line in fh:
+            with index_path.open("rb") as fh:
+                for raw_line in fh:
                     try:  # an optional index must never stop the API starting
+                        line = raw_line.decode("utf-8")  # strict: a bad byte skips the line
                         row = json.loads(line) if line.strip() else None
-                    except json.JSONDecodeError:
+                    except (UnicodeDecodeError, json.JSONDecodeError):
                         continue
                     if isinstance(row, dict) and all(
                         row.get(k) for k in ("dhash", "url", "first_seen_date")

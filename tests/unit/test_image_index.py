@@ -60,7 +60,13 @@ async def test_the_matcher_skips_bad_lines_and_flat_images(tmp_path: Path) -> No
     index = tmp_path / "image_hashes.jsonl"
     undated = {"dhash": "0f0f0f0f0f0f0f0f", "url": "https://x.in/b"}  # would fail at match time
     lines = [json.dumps(r) for r in (good, flat, undated)] + ['{"dhash": "f0']
-    index.write_bytes(("\n".join(lines) + "\n").encode() + b"\xff\xfe not utf-8\n")
+    # A bad byte inside a JSON string would still parse once replaced, so the line is skipped.
+    in_string = (
+        b'{"dhash": "0ff00ff00ff00ff0", "url": "https://x.in/\xff", "first_seen_date": "2019"}'
+    )
+    index.write_bytes(
+        ("\n".join(lines) + "\n").encode() + b"\xff\xfe not utf-8\n" + in_string + b"\n"
+    )
     backend = LocalPHashBackend(index)  # a cut-off last line must not stop the API starting
     assert [e["url"] for e in backend.entries] == ["https://x.in/a"]
     assert await backend.search(b"", "0000000000000000") == []  # a flat upload matches nothing
