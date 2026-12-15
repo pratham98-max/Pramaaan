@@ -44,6 +44,19 @@ class ReverseImageBackend(Protocol):
         ...
 
 
+# A dHash this close to all zeros comes from a flat or nearly flat image; it would match every
+# other flat image, so such hashes are neither indexed nor looked up (ERROR_ANALYSIS EA-01).
+DEFAULT_MAX_HAMMING = 8
+
+
+def is_low_information(dhash: str, max_hamming: int = DEFAULT_MAX_HAMMING) -> bool:
+    """Whether `dhash` is within `max_hamming` bits of a flat image's all-zero hash."""
+    try:
+        return int(dhash, 16).bit_count() <= max_hamming
+    except ValueError:
+        return True
+
+
 def hamming_distance_hex(hash_a: str, hash_b: str) -> int:
     """Compute bitwise Hamming distance between two equal-length hex hashes."""
     if len(hash_a) != len(hash_b):
@@ -73,20 +86,26 @@ def _parse_iso_date(value: str | None) -> datetime | None:
 class LocalPHashBackend:
     """Searches a local JSONL index of fact-check image dHashes/pHashes."""
 
-    def __init__(self, index_path: Path | None = None, max_hamming: int = 8) -> None:
+    def __init__(
+        self, index_path: Path | None = None, max_hamming: int = DEFAULT_MAX_HAMMING
+    ) -> None:
         self.max_hamming = max_hamming
         self.entries: list[dict[str, str]] = []
         if index_path is not None and index_path.exists():
             with index_path.open("r", encoding="utf-8") as fh:
                 for line in fh:
-                    stripped = line.strip()
-                    if stripped:
-                        row = json.loads(stripped)
-                        if isinstance(row, dict) and row.get("dhash"):
+                    try:  # an optional index must never stop the API starting
+                        row = json.loads(line) if line.strip() else None
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(row, dict) and row.get("dhash") and row.get("url"):
+                        if not is_low_information(str(row["dhash"]), max_hamming):
                             self.entries.append({k: str(v) for k, v in row.items()})
 
     @classmethod
-    def from_records(cls, records: list[dict[str, str]], max_hamming: int = 8) -> LocalPHashBackend:
+    def from_records(
+        cls, records: list[dict[str, str]], max_hamming: int = DEFAULT_MAX_HAMMING
+    ) -> LocalPHashBackend:
         """Create an in-memory LocalPHashBackend (handy for unit tests)."""
         instance = cls(index_path=None, max_hamming=max_hamming)
         instance.entries = records
@@ -95,7 +114,7 @@ class LocalPHashBackend:
     async def search(self, image_bytes: bytes, dhash: str) -> list[ReverseImageMatch]:
         """Return entries whose hex hash falls within `max_hamming` bits of `dhash`."""
         del image_bytes
-        if not dhash:
+        if not dhash or is_low_information(dhash, self.max_hamming):
             return []
         matches: list[ReverseImageMatch] = []
         for entry in self.entries:

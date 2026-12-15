@@ -12,6 +12,8 @@ def test_detect_language_scripts() -> None:
     assert detect_language("சென்னையில் இன்று மழை பெய்தது.") == "ta"
     assert detect_language("কলকাতায় আজ বৃষ্টি হয়েছে।") == "bn"
     assert detect_language("Official statement released today.") == "en"
+    # One Tamil letter in an English post does not make it Tamil.
+    assert detect_language("Official statement released today by the ministry \u0b85") == "en"
 
 
 def test_normalize_text_nfc() -> None:

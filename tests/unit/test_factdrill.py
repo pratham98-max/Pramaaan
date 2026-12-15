@@ -58,7 +58,8 @@ def test_factdrill_irregular_rows(tmp_path: Path) -> None:
     )
     docs, queries = load_factdrill(tmp_path)
     assert [d.url for d in docs] == ["https://f.in/x"] and len(queries) == 1
-    assert docs[0].title == "I" * 120 and docs[0].text == "I" * 1000
+    # FactDrill's investigation text is searched but never shown as a title.
+    assert docs[0].title == "Fact-check by fc" and docs[0].text == "I" * 1000
     assert docs[0].published_at == "unknown"
 
 

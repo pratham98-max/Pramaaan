@@ -126,3 +126,8 @@ def test_an_uncached_model_id_falls_back_without_downloading(tmp_path: Path) -> 
     retriever = load_retriever(tmp_path, 0.85)
     assert retriever.retrieve("anything") == []
     assert time.perf_counter() - started < 20  # no network retries
+
+
+def test_a_denial_only_in_the_checked_claim_also_blocks_the_rating() -> None:
+    # "Vaccines do not cause autism" rated True says nothing true about the opposite post.
+    assert post_negates("Vaccines cause autism", "Vaccines do not cause autism")

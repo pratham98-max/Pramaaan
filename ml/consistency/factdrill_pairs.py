@@ -111,26 +111,48 @@ def _evaluate(pairs: list[dict[str, Any]]) -> dict[str, Any]:
     from PIL import Image
 
     from ml.consistency.clip_score import MClipScorer, SentenceTransformerMClipBackend
-    from ml.consistency.cosmos_eval import evaluate_consistency_scores
 
     scorer = MClipScorer(SentenceTransformerMClipBackend(TEXT_MODEL, IMAGE_MODEL))
     images = [Image.open(p["image_path"]).convert("RGB") for p in pairs]
-    sims = scorer.score_batch([p["text"] for p in pairs], images)
+    return evaluate_similarities(pairs, scorer.score_batch([p["text"] for p in pairs], images))
+
+
+def _tenth_percentile(values: list[float], what: str) -> float:
+    if not values:
+        raise SystemExit(f"No matched pairs to calibrate {what}: download more images")
+    ordered = sorted(values)
+    return ordered[int(0.10 * len(ordered))]
+
+
+def evaluate_similarities(pairs: list[dict[str, Any]], sims: list[float]) -> dict[str, Any]:
+    """Threshold from the calibration half; metrics on the report half, overall and per language.
+
+    A group with no pairs or only one kind of pair has no ROC-AUC (None) rather than failing.
+    """
+    from ml.consistency.cosmos_eval import evaluate_consistency_scores
+
     calib = [i for i, p in enumerate(pairs) if int(p["id"], 16) % 2 == 0]
     report = [i for i, p in enumerate(pairs) if int(p["id"], 16) % 2 == 1]
     labels = [p["label"] for p in pairs]
     # The threshold flags at most 10% of correctly captioned images in the calibration half: a
     # warning on most real posts would be useless. (Best-F1 flagged 70% of matched pairs here.)
-    matched = sorted(sims[i] for i in calib if labels[i] == 0)
-    threshold = matched[int(0.10 * len(matched))]
+    threshold = _tenth_percentile([sims[i] for i in calib if labels[i] == 0], "the threshold")
 
     def scores(idx: list[int]) -> dict[str, Any]:
+        pos = sum(labels[i] == 1 for i in idx)
+        if pos in (0, len(idx)):
+            return {
+                "pairs": len(idx),
+                "roc_auc": None,
+                "roc_auc_95ci": [None, None],
+                "mismatch_recall_at_threshold": None,
+                "matched_flagged_at_threshold": None,
+            }
         out = evaluate_consistency_scores([sims[i] for i in idx], [labels[i] for i in idx])
         low, high = _auc_interval([sims[i] for i in idx], [labels[i] for i in idx])
         flagged = [sims[i] < threshold for i in idx]
         tp = sum(f and labels[i] == 1 for f, i in zip(flagged, idx, strict=True))
         fp = sum(f and labels[i] == 0 for f, i in zip(flagged, idx, strict=True))
-        pos = sum(labels[i] == 1 for i in idx)
         return {
             "pairs": len(idx),
             "roc_auc": out["roc_auc"],
@@ -139,12 +161,12 @@ def _evaluate(pairs: list[dict[str, Any]]) -> dict[str, Any]:
             "matched_flagged_at_threshold": round(fp / max(1, len(idx) - pos), 4),
         }
 
-    langs = sorted({p["lang"] for p in pairs})
-    checked = sorted(sims[i] for i in calib if labels[i] == 0 and pairs[i]["lang"] in CHECKED)
+    langs = sorted({pairs[i]["lang"] for i in report})
+    checked = [sims[i] for i in calib if labels[i] == 0 and pairs[i]["lang"] in CHECKED]
     return {
         "threshold_from_calibration_half": round(float(threshold), 4),
         "threshold_if_calibrated_on_checked_languages": round(
-            float(checked[int(0.10 * len(checked))]), 4
+            float(_tenth_percentile(checked, "the checked languages")), 4
         ),
         "report_half": scores(report),
         "report_half_checked_languages": scores([i for i in report if pairs[i]["lang"] in CHECKED]),
@@ -195,6 +217,9 @@ def render(results: dict[str, Any]) -> str:
         **results["report_half_by_language"],
     }
     for lang, m in rows.items():
+        if m["roc_auc"] is None:
+            lines.append(f"| {lang} | {m['pairs']} | n/a | n/a | n/a |")
+            continue
         low, high = m["roc_auc_95ci"]
         lines.append(
             f"| {lang} | {m['pairs']} | {m['roc_auc']:.3f} ({low:.2f}-{high:.2f}) | "

@@ -71,12 +71,14 @@ def read_factdrill(
                 seen.add(url)
                 text = f"{title} {body}".strip()
                 date = DATE.search(row.get("publish_date", ""))
+                source = row.get("website") or path.stem
                 doc = CorpusDoc(
                     doc_id=_make_doc_id(url, text),
-                    source=row.get("website") or path.stem,
+                    source=source,
                     url=url,
                     lang=lang,
-                    title=(title or body[:120])[:300],  # EvidenceItem.title limit
+                    # Investigation text is searched but not shown (FactDrill has no licence).
+                    title=(title or f"Fact-check by {source}")[:300],  # EvidenceItem.title
                     text=text,
                     published_at="-".join(date.groups()[::-1]) if date else "unknown",
                 )

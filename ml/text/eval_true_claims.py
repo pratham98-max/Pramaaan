@@ -33,19 +33,21 @@ def sample_true_claims(n: int, seed: int = 13) -> list[str]:
     return [str(c) for c in true.sample(n=min(n, len(true)), random_state=seed).claim]
 
 
-def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Band counts and the share of true claims called misleading."""
+def summarise(all_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Band counts and the share of true claims called misleading, over answered requests only."""
+    rows = [r for r in all_rows if r["band"] != "error"]
     bands = Counter(r["band"] for r in rows)
     wrong = [r for r in rows if r["band"] in MISLEADING]
     return {
         "claims": len(rows),
+        "failed_requests": len(all_rows) - len(rows),
         "with_any_source": sum(bool(r["publishers"]) for r in rows),
         "with_a_rating": sum(bool({"supports", "contradicts"} & set(r["stances"])) for r in rows),
         "bands": dict(bands),
         "called_misleading": len(wrong),
         "called_misleading_rate": round(len(wrong) / max(1, len(rows)), 4),
         "misleading_cases": wrong,
-        "per_claim": rows,
+        "per_claim": all_rows,
     }
 
 
@@ -60,7 +62,7 @@ def render(r: dict[str, Any]) -> str:
         "",
         f"- Called misleading (likely_false or false): **{r['called_misleading']} of "
         f"{r['claims']} ({r['called_misleading_rate']:.1%})**",
-        f"- All bands: {bands}",
+        f"- All bands: {bands}; failed requests (left out): {r['failed_requests']}",
         f"- Claims with any source shown: {r['with_any_source']}; with a fact-checker's rating "
         f"applied (supports or contradicts): {r['with_a_rating']}. With few ratings this test",
         "  says little about wrong matches; it shows how often true claims are left alone.",
@@ -84,7 +86,8 @@ async def run(claims: list[str]) -> list[dict[str, Any]]:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://x", timeout=60) as c:
             for i, text in enumerate(claims):
-                body = (await c.post("/v1/verify", data={"text": text})).json()
+                resp = await c.post("/v1/verify", data={"text": text})
+                body = resp.json() if resp.status_code == 200 else {"band": "error"}
                 rows.append(
                     {
                         "text": text,

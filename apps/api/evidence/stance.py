@@ -228,7 +228,8 @@ def _cues(text: str) -> set[str]:
 
 
 def post_negates(post: str, checked_claim: str) -> bool:
-    """The post denies something the checked claim does not, so its rating is not the post's.
+    """One of the post and the checked claim denies what the other states, so the rating is not
+    the post's.
 
     Only the post's sentences about the checked claim count: a "not" elsewhere in the post says
     nothing about it. With no such sentence (or no checked claim text) the whole post is used.
@@ -237,7 +238,8 @@ def post_negates(post: str, checked_claim: str) -> bool:
     need = min(2, len(checked))
     parts = [p for p in SENTENCE_SPLIT_RE.split(post) if p.strip()]
     about = [p for p in parts if need and len(content_tokens(p) & checked) >= need]
-    return bool(_cues(" . ".join(about) if about else post) - _cues(checked_claim))
+    # Either way round: a denial only in the checked claim flips its rating just the same.
+    return bool(_cues(" . ".join(about) if about else post) ^ _cues(checked_claim))
 
 
 class StanceClassifier(Protocol):

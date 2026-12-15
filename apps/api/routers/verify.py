@@ -135,7 +135,8 @@ async def _gather_evidence(
                     require_public_dns=require_public_dns,
                     # Google Fact Check lists the publisher's own review; BOOM and others
                     # answer 403 to every automated check (docs/report/ERROR_ANALYSIS.md EA-19).
-                    accept_forbidden=c.source_type == "factcheck_api",
+                    # Only for a rating that is used: an unrated hit must pass the normal check.
+                    accept_forbidden=c.source_type == "factcheck_api" and bool(c.verdict_hint),
                 )
                 for c in deduped
             ],

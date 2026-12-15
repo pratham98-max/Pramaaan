@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
+from apps.api.evidence.reverse_image import is_low_information
 from ml.consistency.factdrill_pairs import image_url
 from ml.image.ela import compute_dhash
 from retrieval.factdrill import DATE
@@ -26,7 +28,7 @@ def index_entry(row: dict[str, str], image_dir: Path) -> dict[str, str] | None:
     """One index entry for a FactDrill row whose image was downloaded, else None.
 
     Skipped: no downloaded image, no publish date, or a blank image (a flat image hashes to all
-    zeros and would match every other flat image; ERROR_ANALYSIS EA-01).
+    zeros, or nearly, and would match every other flat image; ERROR_ANALYSIS EA-01).
     """
     url = image_url(row)
     link = row.get("article_link") or row.get("link", "")
@@ -37,7 +39,7 @@ def index_entry(row: dict[str, str], image_dir: Path) -> dict[str, str] | None:
     if not path.exists():
         return None
     dhash = compute_dhash(path.read_bytes())
-    if set(dhash) == {"0"}:
+    if is_low_information(dhash):
         return None
     return {
         "dhash": dhash,
@@ -61,9 +63,18 @@ def main() -> None:
             if entry := index_entry(row, IMAGES):
                 entries.append(entry)
         book.close()
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    write_index(entries, OUT)
     print(f"Indexed {len(entries)} fact-checked images in {OUT}")
+
+
+def write_index(entries: list[dict[str, str]], out: Path) -> None:
+    """Replace `out` in one step, so a running API never reads half a file; never with nothing."""
+    if not entries:
+        raise SystemExit(f"No images to index; kept {out} as it was")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    os.replace(tmp, out)
 
 
 if __name__ == "__main__":

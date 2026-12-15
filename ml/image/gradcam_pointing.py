@@ -28,7 +28,7 @@ DATA = Path("data/interim/casia/test/tampered")
 def peak_in_mask(saliency: NDArray[np.floating[Any]], mask: NDArray[np.bool_]) -> bool:
     """Whether the saliency map's brightest pixel, scaled to the mask's size, is inside it."""
     h, w = mask.shape
-    scaled = Image.fromarray((np.clip(saliency, 0, 1) * 255).astype(np.uint8)).resize((w, h))
+    scaled = Image.fromarray(saliency.astype(np.float32), mode="F").resize((w, h))
     y, x = divmod(int(np.argmax(np.asarray(scaled))), w)
     return bool(mask[y, x])
 

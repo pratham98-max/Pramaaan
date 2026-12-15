@@ -53,3 +53,5 @@ def test_without_a_vit_the_map_is_labelled_as_ela(tmp_path: Path) -> None:
     result = ImageBranch(model_dir=tmp_path / "missing").explain(_jpeg())
     assert result.method == "ela"
     assert result.alt_text.startswith("Error-level map")
+    assert "model weighted" not in result.alt_text  # no model made this map
+    assert "does not show where an edit is" in result.alt_text

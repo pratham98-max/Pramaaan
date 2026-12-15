@@ -29,8 +29,9 @@ stale_image:
   stale_days: 30
 
 consistency:
-  # multilingual CLIP cosine below which caption and image are called mismatched: flags at most
-  # 10% of correctly captioned FactDrill images (docs/results/clip_factdrill.json)
+  # multilingual CLIP cosine below which caption and image are called mismatched: flags 10% of
+  # correctly captioned FactDrill images in the calibration half only; on the report half it
+  # flagged 17% overall, 9.5% for en/hi/mr (docs/results/clip_factdrill.json)
   min_similarity: 0.2127
   # only where it was measured to work; Tamil was no better than chance, Bengali untested.
   # Set with Tamil matched pairs included; 0.2255 on en/hi/mr alone (clip_factdrill.md)

@@ -27,7 +27,7 @@ class GradCamResult:
     method: str = "ela"  # "grad-cam" when drawn from the ViT tampering model
 
 
-def _describe_peak_region(heatmap: NDArray[np.float32]) -> tuple[str, str]:
+def _describe_peak_region(heatmap: NDArray[np.float32], method: str = "ela") -> tuple[str, str]:
     h, w = heatmap.shape
     peak_idx = int(np.argmax(heatmap))
     py, px = divmod(peak_idx, w)
@@ -35,10 +35,8 @@ def _describe_peak_region(heatmap: NDArray[np.float32]) -> tuple[str, str]:
     h_label = "left" if px < w / 3 else "right" if px > (2 * w) / 3 else "center"
     region = f"{v_label}-{h_label}"
     # On CASIA tamper masks the peak is inside the edit at chance rate (gradcam_casia.md).
-    alt = (
-        f"The model weighted the {region} region of the image most. "
-        "This does not show where an edit is."
-    )
+    what = "The model weighted" if method == "grad-cam" else "Compression differences peak in"
+    alt = f"{what} the {region} region of the image most. This does not show where an edit is."
     return region, alt
 
 
@@ -128,7 +126,7 @@ def generate_gradcam_overlay(
     if saliency is None:
         saliency = _compute_ela_saliency(image_bytes)
 
-    region, alt = _describe_peak_region(saliency)
+    region, alt = _describe_peak_region(saliency, method)
     label = "Grad-CAM (tampering model)" if method == "grad-cam" else "Error-level map"
     png_bytes = _render_overlay_png(base_rgb, saliency, alpha=alpha)
     encoded = base64.b64encode(png_bytes).decode("ascii")

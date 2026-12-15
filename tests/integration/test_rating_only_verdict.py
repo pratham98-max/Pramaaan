@@ -32,6 +32,7 @@ async def _verify(
     claims: list[dict[str, Any]] | None = None,
     news: list[dict[str, str]] | None = None,
     rss: tuple[tuple[str, str], ...] = (),
+    link_status: int = 200,
 ) -> dict[str, Any]:
     monkeypatch.setenv("GOOGLE_FACTCHECK_API_KEY", "dummy")
     monkeypatch.setenv("NEWS_API_KEY", "dummy")
@@ -52,7 +53,7 @@ async def _verify(
         app.state.factcheck_transport = mock(json={"claims": claims or []})
         app.state.news_transport = mock(json={"articles": news or []})
         app.state.rss_transport = mock(text=feed)
-        app.state.link_transport = mock()
+        app.state.link_transport = httpx.MockTransport(lambda _r: httpx.Response(link_status))
         app.state.gemini_transport = mock(json={})
         app.state.require_public_dns = False
         transport = httpx.ASGITransport(app=app)
@@ -173,3 +174,20 @@ async def test_disagreeing_ratings_are_uncertain(monkeypatch: pytest.MonkeyPatch
     assert sorted(_stances(body)) == ["contradicts", "supports", "supports"]
     assert body["band"] == "uncertain" and body["score"] <= 59
     assert body["insufficient_evidence"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_403_link_is_kept_only_for_a_rating_that_is_used(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = await _verify(
+        monkeypatch,
+        "Hot water cures coronavirus",
+        claims=[
+            _rated("False", "Hot water cures coronavirus", n=0),
+            # On topic but unrated: shown as related, so its link must pass the normal check.
+            _rated("", "Drinking hot water cures coronavirus", n=1),
+        ],
+        link_status=403,
+    )
+    assert _stances(body) == ["contradicts"]

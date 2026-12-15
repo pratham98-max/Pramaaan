@@ -15,6 +15,7 @@ import csv
 import io
 import random
 import re
+import shutil
 from pathlib import Path
 
 PARQUET = Path("data/raw/casia_v2/data/cross_test-00000-of-00001.parquet")
@@ -77,6 +78,8 @@ def main() -> None:
     ]
     split = group_split(names)
     print(f"Left out {len(names) - len(split)} tampered images whose sources span two splits")
+    for part in ("train", "val", "test"):  # an image from an earlier split must not linger
+        shutil.rmtree(OUT / part, ignore_errors=True)
     OUT.mkdir(parents=True, exist_ok=True)
     with (OUT / "manifest.csv").open("w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh)

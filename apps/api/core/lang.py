@@ -45,6 +45,7 @@ def detect_language(text: str) -> SupportedLang:
     devanagari_count = 0
     tamil_count = 0
     bengali_count = 0
+    latin_count = 0
 
     for ch in text:
         code = ord(ch)
@@ -54,11 +55,15 @@ def detect_language(text: str) -> SupportedLang:
             tamil_count += 1
         elif 0x0980 <= code <= 0x09FF:
             bengali_count += 1
+        elif ch.isascii() and ch.isalpha():
+            latin_count += 1
 
-    if tamil_count > 0:
+    # The script with the most letters wins, so a stray character does not decide it.
+    indic = max(tamil_count, bengali_count, devanagari_count)
+    if indic == 0 or latin_count > indic:
+        return "en"
+    if tamil_count == indic:
         return "ta"
-    if bengali_count > 0:
+    if bengali_count == indic:
         return "bn"
-    if devanagari_count > 0:
-        return "mr" if is_marathi(text) else "hi"
-    return "en"
+    return "mr" if is_marathi(text) else "hi"
