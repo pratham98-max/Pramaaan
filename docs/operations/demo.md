@@ -7,7 +7,7 @@ sources:
   - code: config/sources.yaml
   - code: apps/extension/src/popup/Popup.tsx
   - code: retrieval/image_index.py
-verified_at: b5cc4e0
+verified_at: 177490b
 ---
 
 # Live demo guide
@@ -26,7 +26,9 @@ Google Fact Check API key. Scores can change a little when Google's index or the
    uvicorn apps.api.main:app --port 8000
    ```
 
-   Open <http://localhost:8000/health>: `models_loaded` must be `true`.
+   Open <http://localhost:8000/health>: `models_loaded` must be `true`. That does not cover the
+   demo files: check that `retrieval/index/image_hashes.jsonl` exists (about 160 lines) and that
+   the images named below exist. To rebuild them, follow `docs/artifacts.md`.
 3. Build and load the extension:
 
    ```powershell
@@ -84,8 +86,8 @@ Drop `data/interim/casia/test/tampered/Tp_D_NNN_M_N_nat10112_nat10122_11360.jpg`
 - **Only a fact-checker's rating moves the verdict.** Word matching made a death hoax look credible in
   testing, and a ready-made language model failed our agreement test, so news and stored fact-checks
   are shown as "related" links instead.
-- **Known false alarm:** a rating only counts when the checked claim shares at least half of the
-  post's words, but a different claim can still pass: "Chandrayaan-3 landed on the Moon's south pole"
+- **Known false alarm:** a rating only counts when the checked claim shares at least half the
+  words of the post's first claim sentence, but a different claim can still pass: "Chandrayaan-3 landed on the Moon's south pole"
   scores 28 from a rating of "China was first to land on the south pole". Say so if an examiner tries
   a true claim; it is in the error log (EA-21).
 - **New or local claims** with no fact-check read "Uncertain": the system says when it does not know.

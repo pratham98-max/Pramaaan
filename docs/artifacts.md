@@ -21,7 +21,7 @@ the development laptop (2026-12-15).
 | `models/style_xlmr/` (4.2 GB with checkpoints) | Style model plus `calibration.json`. The app loads this (`config/models.yaml`, `text.model_dir`) | `python -m ml.text.train --config ml/text/configs/style_xlmr.yaml` |
 | `models/style_muril/`, `models/style_muril_zenodo/` (3.6 GB each) | Earlier comparison runs. Safe to delete; the results are in `docs/results/` | - |
 | `retrieval/index/` (229 MB) | 22,371 FactDrill documents with e5 embeddings | `python -m retrieval.factdrill` |
-| `retrieval/index/image_hashes.jsonl` | 161 fact-checked image hashes for the reused-image check | `python -m retrieval.image_index` |
+| `retrieval/index/image_hashes.jsonl` | 161 fact-checked image hashes for the reused-image check | First `python -m ml.consistency.factdrill_pairs` (downloads the images to `data/raw/clip_eval/images/`), then `python -m retrieval.image_index`; check that it prints about 160 entries |
 | `models/image_vit/` | Image tampering model (top-level weights; `checkpoint-*` can be deleted) | `python -m ml.image.train_casia` |
 
 Checkpoint folders inside `models/style_*` can be deleted to save disk; the final weights sit at

@@ -108,8 +108,8 @@ lift that: an attached image found to be reused from an earlier date, or the opt
 finding the image AI-generated or manipulated. The local tampering check does not.
 
 **Known false alarm:** a rating for a different claim that shares most of the post's words can still set
-the verdict. A Google rating counts only if its checked claim covers half the post's content words, and at
-least two of them; that stopped ratings of fake landing videos, but "Chandrayaan-3 landed on the Moon's
+the verdict. A Google rating counts only if its checked claim covers half the content words of the post's
+first claim sentence (the text that is searched), and at least two of them; that stopped ratings of fake landing videos, but "Chandrayaan-3 landed on the Moon's
 south pole" (true) still scores 28 from a BOOM rating of "China was first to land on the south pole".
 See `docs/report/ERROR_ANALYSIS.md`, EA-21. On 50 true Tamil claims none was called misleading, but none
 got a rating either, so that test says little ([results](docs/results/true_claims_live.md)).

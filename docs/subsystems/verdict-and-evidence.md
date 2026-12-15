@@ -16,14 +16,16 @@ sources:
   - code: apps/api/evidence/link_check.py
   - code: apps/api/branches/consistency.py
   - code: apps/api/explain/gradcam.py
-verified_at: b5cc4e0
+  - code: apps/api/core/lang.py
+  - code: retrieval/image_index.py
+verified_at: 177490b
 ---
 
 # Verdict and evidence
 
 ## The one rule
 
-Only a fact-checker's **rating** can move the verdict (`apps/api/evidence/stance.py:271`).
+Only a fact-checker's **rating** can move the verdict (`apps/api/evidence/stance.py:282`).
 News, unrated fact-check feeds and FactDrill matches are shown as "related". A reused (stale)
 image and the optional multimodal LLM are the only other things that can give a confident
 verdict; otherwise the result is "uncertain" (`apps/api/fusion/early.py:121`), and its score
@@ -60,27 +62,31 @@ FactDrill matches are never judged (`apps/api/routers/verify.py:155`). Its cut-o
 `retrieval.min_similarity`, was measured for e5 and does not reject near misses: matches are
 often about another story.
 
-If the post's sentences about the checked claim deny something that claim does not, a rating is
-not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
+If the post's sentences about the checked claim and the checked claim itself differ in a denial
+(either one says "not" and the other does not), a rating is not applied
+(`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
 
-> ⚠️ That check is one-way and misses Tamil suffix negation and the spelling "नही". A rating
+> ⚠️ That check misses Tamil suffix negation and the spelling "नही". A rating
 > for a similar but different claim can still set the verdict: "Chandrayaan-3 landed on the Moon's
 > south pole" (true) scores 20 from ratings of fake landing videos (`docs/report/ERROR_ANALYSIS.md`,
 > EA-21).
 
-Google's search is literal, so the lookup tries the whole post, then 6 and 3 keywords, each with
-and without the language filter, within 8 seconds, and stops at the first allowlisted rating
-(`apps/api/evidence/live_lookup.py:112`).
+Google's search is literal, so the lookup tries the post's first claim sentence, then 6 and 3
+keywords, each with and without the language filter, within 8 seconds. It stops at the first search
+that returns any allowlisted fact-check, rated or not (`apps/api/evidence/live_lookup.py:112`), so
+an unrated hit can end the search before a rated one is found.
 
 > ⚠️ Google returns any checked claim that shares words with the search: fake landing videos for
 > "Chandrayaan-3 landed", "animal cells" for "a photo of an animal". Every Google hit keeps its
-> rating only if its checked claim covers half the post's content words and at least two of them
+> rating only if its checked claim covers half the content words of the post's first claim sentence
+> (the searched text, `apps/api/routers/verify.py:82`) and at least two of them
 > (`apps/api/evidence/live_lookup.py:169`); otherwise it is "related". Word overlap still passes
 > some different claims ("China landed first on the south pole"; EA-21).
 
 > ⚠️ Link checks send an identifying User-Agent (AP News answers 403 without one) and accept a 403
-> only for ratings from Google Fact Check (`apps/api/routers/verify.py:138`), because BOOM blocks
-> every automated check. Accepting 403 for news or stored documents would show dead links.
+> only for Google Fact Check hits whose rating is used (`apps/api/routers/verify.py:138`), because
+> BOOM blocks every automated check. Accepting 403 for unrated hits, news or stored documents would
+> show links that never passed a check.
 
 ## Other traps
 
@@ -91,8 +97,17 @@ and without the language filter, within 8 seconds, and stops at the first allowl
 > ⚠️ Indian-language text must be split with `WORD_RE` (`apps/api/core/lang.py:13`). Python's
 > `\w` drops vowel signs and cuts words apart.
 
+> ⚠️ The language is the script with the most letters (`apps/api/core/lang.py:61`). Checking
+> "any Tamil letter first" made an English post with one stray Tamil character Tamil, which turned
+> off the image-caption check for it.
+
 > ⚠️ A stale image is flagged only when the post has a claimed date
-> (`apps/api/evidence/reverse_image.py:230`). Falling back to today flags every old photo.
+> (`apps/api/evidence/reverse_image.py:226`). Falling back to today flags every old photo.
+
+> ⚠️ A dHash within 8 bits of all zeros comes from a flat image and matches every other flat
+> image, so such hashes are neither indexed nor looked up
+> (`apps/api/evidence/reverse_image.py:52`). A bad line in `image_hashes.jsonl` is skipped, not
+> fatal, and `retrieval/image_index.py` replaces the file in one step and never with an empty one.
 
 > ⚠️ The image-caption check runs only for the languages in `config/thresholds.yaml`
 > (`consistency.languages`: en, hi, mr). Tamil scored no better than chance and Bengali is untested;

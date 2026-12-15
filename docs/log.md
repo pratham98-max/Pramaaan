@@ -33,3 +33,11 @@ branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
 - [[verdict-and-evidence]]: a Google rating needs its checked claim to cover half the post's
   words; unrated scores stay 40-59; Grad-CAM does not locate edits; the model lock.
 - [[demo]]: live scores re-tested; Mumbai post removed (lost its ratings), RBI added to avoid.
+
+## [2026-12-15] update | CodeRabbit round 3
+
+- [[verdict-and-evidence]]: 403 accepted only for ratings that are used; negation checked both
+  ways; language is the majority script; flat image hashes never indexed or looked up; the
+  search stops at the first allowlisted hit, rated or not; the overlap rule is against the
+  searched claim sentence.
+- [[demo]]: check the image index and demo images exist, not only `models_loaded`.
