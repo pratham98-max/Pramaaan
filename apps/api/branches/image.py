@@ -9,6 +9,7 @@ from typing import Any
 from PIL import Image
 
 from apps.api.branches.base import BranchResult
+from apps.api.explain.gradcam import GradCamResult, generate_gradcam_overlay
 from ml.image.ela import compute_dhash, compute_ela_features, extract_exif_metadata
 
 _EDITOR_TOOLS = ("photoshop", "gimp", "snapseed", "lightroom", "canva")
@@ -56,6 +57,16 @@ class ImageBranch:
             logits = model(**inputs).logits[0]
             probs = torch.softmax(logits, dim=-1).tolist()
         return max(0.0, min(1.0, float(probs[1])))
+
+    def explain(self, image_bytes: bytes) -> GradCamResult:
+        """Heatmap for the image: Grad-CAM from the ViT if loaded, otherwise an ELA map."""
+        if self._vit_bundle is None:
+            return generate_gradcam_overlay(image_bytes)
+        processor, model, _ = self._vit_bundle
+        with Image.open(BytesIO(image_bytes)) as img:
+            rgb = img.convert("RGB")
+        pixel_values = processor(images=rgb, return_tensors="pt")["pixel_values"]
+        return generate_gradcam_overlay(image_bytes, vit_model=model, input_tensor=pixel_values)
 
     def predict(self, inputs: dict[str, Any]) -> BranchResult:
         """Evaluate optional image bytes and return BranchResult."""
