@@ -12,7 +12,9 @@ def score_to_band(
 ) -> tuple[int, VerdictBand]:
     """Map a rule-based credibility score in [0, 1] to (0-100 score, VerdictBand).
 
-    Enforces `uncertain_score_cap` from `config/thresholds.yaml` when evidence is insufficient.
+    When evidence is insufficient the score stays inside the "uncertain" band: at most
+    `uncertain_score_cap` and at least the band's minimum, so the number never reads as a verdict
+    the label does not give.
     """
     settings = get_settings()
     cfg = settings.thresholds_config
@@ -21,10 +23,12 @@ def score_to_band(
 
     gate = cfg.get("evidence_gate", {})
     uncertain_cap = int(gate.get("uncertain_score_cap", 59)) if isinstance(gate, dict) else 59
-    if insufficient_evidence:
-        return min(score, uncertain_cap), "uncertain"
-
     bands_cfg = cfg.get("bands", {})
+    if insufficient_evidence:
+        band_cfg = bands_cfg.get("uncertain", {}) if isinstance(bands_cfg, dict) else {}
+        uncertain_floor = int(band_cfg.get("min", 40))
+        return max(uncertain_floor, min(score, uncertain_cap)), "uncertain"
+
     defaults: dict[VerdictBand, tuple[int, int]] = {
         "credible": (80, 100),
         "likely_credible": (60, 79),
