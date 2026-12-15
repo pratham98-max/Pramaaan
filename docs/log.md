@@ -41,3 +41,11 @@ branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
   search stops at the first allowlisted hit, rated or not; the overlap rule is against the
   searched claim sentence.
 - [[demo]]: check the image index and demo images exist, not only `models_loaded`.
+
+## [2026-12-15] update | CodeRabbit round 4
+
+- [[verdict-and-evidence]]: a 403 link is kept only when its rating decides the stance; the
+  denial check compares polarity; links are left out of language detection; the image index
+  keeps only allowlisted links (158 entries), skips undated or undecodable lines, and writes a
+  unique temporary file.
+- [[demo]]: restart the API after rebuilding the image index; where the CASIA images come from.

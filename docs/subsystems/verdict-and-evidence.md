@@ -63,8 +63,8 @@ FactDrill matches are never judged (`apps/api/routers/verify.py:155`). Its cut-o
 often about another story.
 
 If the post's sentences about the checked claim and the checked claim itself differ in a denial
-(either one says "not" and the other does not), a rating is not applied
-(`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
+(one contains a denial word and the other none; "not" and "never" count the same), a rating is
+not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
 
 > ⚠️ That check misses Tamil suffix negation and the spelling "नही". A rating
 > for a similar but different claim can still set the verdict: "Chandrayaan-3 landed on the Moon's
@@ -84,9 +84,10 @@ an unrated hit can end the search before a rated one is found.
 > some different claims ("China landed first on the south pole"; EA-21).
 
 > ⚠️ Link checks send an identifying User-Agent (AP News answers 403 without one) and accept a 403
-> only for Google Fact Check hits whose rating is used (`apps/api/routers/verify.py:138`), because
-> BOOM blocks every automated check. Accepting 403 for unrated hits, news or stored documents would
-> show links that never passed a check.
+> only for Google Fact Check hits whose rating decides the stance (`apps/api/routers/verify.py:140`
+> and `:153`), because BOOM blocks every automated check. A rated hit that ends up "related"
+> ("Partly true", or blocked by the denial check) is dropped if its link answered 403. Accepting
+> 403 for those, news or stored documents would show links that never passed a check.
 
 ## Other traps
 
@@ -106,8 +107,11 @@ an unrated hit can end the search before a rated one is found.
 
 > ⚠️ A dHash within 8 bits of all zeros comes from a flat image and matches every other flat
 > image, so such hashes are neither indexed nor looked up
-> (`apps/api/evidence/reverse_image.py:52`). A bad line in `image_hashes.jsonl` is skipped, not
-> fatal, and `retrieval/image_index.py` replaces the file in one step and never with an empty one.
+> (`apps/api/evidence/reverse_image.py:52`). In `image_hashes.jsonl` a line that is not valid
+> JSON (bad bytes included) or lacks `dhash`, `url` or `first_seen_date` is skipped at startup;
+> the values themselves are not checked further. `retrieval/image_index.py` indexes only links on
+> the evidence allowlist, writes a uniquely named temporary file and replaces the index in one
+> step, never with an empty one. The API reads the index only at startup.
 
 > ⚠️ The image-caption check runs only for the languages in `config/thresholds.yaml`
 > (`consistency.languages`: en, hi, mr). Tamil scored no better than chance and Bengali is untested;

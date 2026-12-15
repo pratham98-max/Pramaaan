@@ -28,7 +28,9 @@ Google Fact Check API key. Scores can change a little when Google's index or the
 
    Open <http://localhost:8000/health>: `models_loaded` must be `true`. That does not cover the
    demo files: check that `retrieval/index/image_hashes.jsonl` exists (about 160 lines) and that
-   the images named below exist. To rebuild them, follow `docs/artifacts.md`.
+   the two CASIA images named below exist. To rebuild the index, follow `docs/artifacts.md`; the
+   CASIA images come from `python -m ml.image.prepare_casia` (needs the CASIA v2 download, see
+   the README). **Restart the API after rebuilding the index**: it reads the file only at startup.
 3. Build and load the extension:
 
    ```powershell
@@ -45,7 +47,7 @@ Google Fact Check API key. Scores can change a little when Google's index or the
 
 | Post | Expected | Why |
 |---|---|---|
-| Drinking hot water kills the coronavirus | about 28, Likely misleading | AP News rates it False |
+| Drinking hot water kills the coronavirus | about 20-28, Likely misleading | AFP Fact Check rates it False |
 | 5G कोरोना वायरस | about 28, Likely misleading | Alt News (Hindi) |
 | Garlic cures coronavirus | about 24, Likely misleading | AFP Fact Check |
 | UNESCO declared Jana Gana Mana the best national anthem in the world | about 18, Misleading | Factly, Snopes, Fact Crescendo |
@@ -64,7 +66,7 @@ highlighted words (the word model is marked experimental and does not change the
 5. Expected: about 28, Likely misleading, with the reason "the attached photo appeared online before
    the claimed date" and the 2019 BOOM link under **Why**.
 
-Only images in the local index (161 FactDrill fact-check images) are recognised this way. This demo
+Only images in the local index (158 FactDrill fact-check images) are recognised this way. This demo
 uses the indexed file itself; resized or recompressed copies still match, cropped ones (5%) do not.
 
 ## An edited image

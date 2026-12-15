@@ -20,9 +20,10 @@ the development laptop (2026-12-15).
 |---|---|---|
 | `models/style_xlmr/` (4.2 GB with checkpoints) | Style model plus `calibration.json`. The app loads this (`config/models.yaml`, `text.model_dir`) | `python -m ml.text.train --config ml/text/configs/style_xlmr.yaml` |
 | `models/style_muril/`, `models/style_muril_zenodo/` (3.6 GB each) | Earlier comparison runs. Safe to delete; the results are in `docs/results/` | - |
-| `retrieval/index/` (229 MB) | 22,371 FactDrill documents with e5 embeddings | `python -m retrieval.factdrill` |
-| `retrieval/index/image_hashes.jsonl` | 161 fact-checked image hashes for the reused-image check | First `python -m ml.consistency.factdrill_pairs` (downloads the images to `data/raw/clip_eval/images/`), then `python -m retrieval.image_index`; check that it prints about 160 entries |
-| `models/image_vit/` | Image tampering model (top-level weights; `checkpoint-*` can be deleted) | `python -m ml.image.train_casia` |
+| `retrieval/index/` (229 MB) | 22,371 FactDrill documents with e5 embeddings | `python -m retrieval.factdrill`. Stop the API first and do not run two builds at once: the documents, vectors and metadata are written as separate files, so an interrupted or overlapping build can leave a mix of runs. If a build is interrupted, run it again before starting the API |
+| `retrieval/index/image_hashes.jsonl` | 158 fact-checked image hashes for the reused-image check (only links on the evidence allowlist) | First `python -m ml.consistency.factdrill_pairs` (downloads the images to `data/raw/clip_eval/images/`), then `python -m retrieval.image_index`; check that it prints about 160 entries, then restart the API |
+| `data/interim/casia/` | CASIA v2 split into train, val and test folders (the demo's two test images are here) | `python -m ml.image.prepare_casia` (needs the CASIA v2 download; see the README) |
+| `models/image_vit/` | Image tampering model (top-level weights; `checkpoint-*` can be deleted) | `python -m ml.image.prepare_casia`, then `python -m ml.image.train_casia` |
 
 Checkpoint folders inside `models/style_*` can be deleted to save disk; the final weights sit at
 the top of each folder.
