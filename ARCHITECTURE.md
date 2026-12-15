@@ -11,7 +11,7 @@ measured results are in the README and [docs/report/FINAL_REPORT.md](docs/report
 | Image branch: ViT + ELA + EXIF | ViT fine-tuned on CASIA v2 (`models/image_vit`) with ELA, EXIF and dHash. On held-out CASIA it is no better than the ELA baseline (accuracy 0.781 both) |
 | Consistency: multilingual CLIP | Loaded from `models/pretrained/clip-*`; checked only for en, hi, mr (Tamil no better than chance, Bengali untested), threshold from `config/thresholds.yaml` |
 | Evidence: LaBSE, FAISS, NLI stance | `multilingual-e5-base` over 22,371 FactDrill fact-checks (FAISS or NumPy). The NLI stance model **failed its test** and is not used: stored fact-checks are shown as "related" and are not judged |
-| Stance for live results | Decided only by a fact-checker's rating; news and unrated fact-checks are "related". Reused images are matched against 161 fact-checked FactDrill images |
+| Stance for live results | Decided only by a fact-checker's rating; news and unrated fact-checks are "related". Reused images are matched against 158 fact-checked FactDrill images |
 | Fusion: learned early-fusion MLP or cross-attention, then calibration | Hand-set rules in `apps/api/fusion/early.py`. The learned fusion code in `ml/fusion/` exists and is tested on synthetic data but is not used at run time. The score is not calibrated |
 | Explain: SHAP/LIME, Grad-CAM | Word-removal attribution (similar deletion drop to LIME and the SHAP library, lower insertion gain, much faster) and Grad-CAM from the ViT, which does not locate edits (peak in the edit at chance rate) |
 

@@ -30,7 +30,7 @@ Google Fact Check API key. Scores can change a little when Google's index or the
    demo files: check that `retrieval/index/image_hashes.jsonl` exists (about 160 lines) and that
    the two CASIA images named below exist. To rebuild the index, follow `docs/artifacts.md`; the
    CASIA images come from `python -m ml.image.prepare_casia` (needs the CASIA v2 download, see
-   the README). **Restart the API after rebuilding the index**: it reads the file only at startup.
+   the README).
 3. Build and load the extension:
 
    ```powershell
@@ -43,7 +43,14 @@ Google Fact Check API key. Scores can change a little when Google's index or the
    `apps/extension/dist`. Pin the Pramaan icon.
 4. Rehearse each post once: the first request after starting is the slowest.
 
+> ⚠️ Restart the API after rebuilding `retrieval/index/image_hashes.jsonl`: it reads the file only
+> at startup (`apps/api/main.py:87`), so a running API keeps matching against the old index.
+
 ## Posts that work (paste into the popup, press "Verify post")
+
+Scores below are from live runs of these posts through the API on 2026-12-15 with a Google Fact
+Check key (not saved in `docs/results/`, so unverified). Google's
+results change over time, so a score can move by a few points.
 
 | Post | Expected | Why |
 |---|---|---|
@@ -66,7 +73,9 @@ highlighted words (the word model is marked experimental and does not change the
 5. Expected: about 28, Likely misleading, with the reason "the attached photo appeared online before
    the claimed date" and the 2019 BOOM link under **Why**.
 
-Only images in the local index (158 FactDrill fact-check images) are recognised this way. This demo
+Only images in the local index (158 FactDrill fact-check images: the line count of
+`retrieval/index/image_hashes.jsonl`, as printed by `python -m retrieval.image_index`) are
+recognised this way. This demo
 uses the indexed file itself; resized or recompressed copies still match, cropped ones (5%) do not.
 
 ## An edited image

@@ -49,3 +49,11 @@ branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
   keeps only allowlisted links (158 entries), skips undated or undecodable lines, and writes a
   unique temporary file.
 - [[demo]]: restart the API after rebuilding the image index; where the CASIA images come from.
+
+## [2026-12-15] update | CodeRabbit round 5 (pre-merge)
+
+- [[verdict-and-evidence]]: index lines are decoded as strict UTF-8, so a bad byte inside a
+  string skips the line.
+- [[demo]]: restart warning as its own trap; live scores marked as unsaved; index count sourced.
+- `docs/artifacts.md`: `factdrill_pairs` overwrites the CLIP results; FINAL_REPORT and ARCHITECTURE
+  now say 158 indexed images.

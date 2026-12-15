@@ -108,7 +108,8 @@ an unrated hit can end the search before a rated one is found.
 > ⚠️ A dHash within 8 bits of all zeros comes from a flat image and matches every other flat
 > image, so such hashes are neither indexed nor looked up
 > (`apps/api/evidence/reverse_image.py:52`). In `image_hashes.jsonl` a line that is not valid
-> JSON (bad bytes included) or lacks `dhash`, `url` or `first_seen_date` is skipped at startup;
+> UTF-8 (each line is decoded strictly, so a bad byte inside a string counts), is not valid JSON,
+> or lacks `dhash`, `url` or `first_seen_date` is skipped at startup;
 > the values themselves are not checked further. `retrieval/image_index.py` indexes only links on
 > the evidence allowlist, writes a uniquely named temporary file and replaces the index in one
 > step, never with an empty one. The API reads the index only at startup.
