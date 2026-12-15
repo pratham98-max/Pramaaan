@@ -16,7 +16,7 @@ sources:
   - code: apps/api/evidence/link_check.py
   - code: apps/api/branches/consistency.py
   - code: apps/api/explain/gradcam.py
-verified_at: e28a58b
+verified_at: b5cc4e0
 ---
 
 # Verdict and evidence
@@ -26,7 +26,12 @@ verified_at: e28a58b
 Only a fact-checker's **rating** can move the verdict (`apps/api/evidence/stance.py:271`).
 News, unrated fact-check feeds and FactDrill matches are shown as "related". A reused (stale)
 image and the optional multimodal LLM are the only other things that can give a confident
-verdict; otherwise the result is "uncertain" (`apps/api/fusion/early.py:121`).
+verdict; otherwise the result is "uncertain" (`apps/api/fusion/early.py:121`), and its score
+stays between 40 and 59 (`apps/api/fusion/calibrate.py:29`).
+
+> ⚠️ Do not let the image or caption checks move an unrated score below 40. Before this was fixed,
+> a ViT flag and a low CLIP match gave 29 labelled "uncertain", the same number the demo shows as
+> "likely misleading". Their warnings appear as reasons instead.
 
 This was decided by the user after measuring. Word overlap scored a death hoax 82 "credible"
 from two "admitted to hospital" headlines, and a ready-made NLI model failed its test
@@ -64,8 +69,14 @@ not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentenc
 > EA-21).
 
 Google's search is literal, so the lookup tries the whole post, then 6 and 3 keywords, each with
-and without the language filter, and stops at the first allowlisted rating
-(`apps/api/evidence/live_lookup.py:110`).
+and without the language filter, within 8 seconds, and stops at the first allowlisted rating
+(`apps/api/evidence/live_lookup.py:112`).
+
+> ⚠️ Google returns any checked claim that shares words with the search: fake landing videos for
+> "Chandrayaan-3 landed", "animal cells" for "a photo of an animal". Every Google hit keeps its
+> rating only if its checked claim covers half the post's content words and at least two of them
+> (`apps/api/evidence/live_lookup.py:169`); otherwise it is "related". Word overlap still passes
+> some different claims ("China landed first on the south pole"; EA-21).
 
 > ⚠️ Link checks send an identifying User-Agent (AP News answers 403 without one) and accept a 403
 > only for ratings from Google Fact Check (`apps/api/routers/verify.py:138`), because BOOM blocks
@@ -84,11 +95,13 @@ and without the language filter, and stops at the first allowlisted rating
 > (`apps/api/evidence/reverse_image.py:230`). Falling back to today flags every old photo.
 
 > ⚠️ The image-caption check runs only for the languages in `config/thresholds.yaml`
-> (`consistency.languages`: en, hi, mr). Tamil scored worse than chance and Bengali is untested;
+> (`consistency.languages`: en, hi, mr). Tamil scored no better than chance and Bengali is untested;
 > adding them would put wrong "caption does not match" warnings on posts.
 
 > ⚠️ The heatmap is Grad-CAM only when a ViT is loaded (`apps/api/explain/gradcam.py:76`); its alt
-> text then starts "Grad-CAM". The `pytorch_grad_cam` package must be installed after the CUDA build
+> text then starts "Grad-CAM". Do not describe it as showing the edit: its peak lands in the
+> edited area at chance rate (`docs/results/gradcam_casia.md`). Grad-CAM hooks the shared model, so
+> `apps/api/branches/image.py` holds a lock around both forward passes. The `pytorch_grad_cam` package must be installed after the CUDA build
 > of torch, or it replaces torch with a CPU-only version (`requirements-ml.txt`).
 
 > ⚠️ `models/`, `retrieval/index/` and `data/raw/` are not in git. The app and tests fall back

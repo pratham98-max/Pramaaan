@@ -27,3 +27,9 @@ branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
 
 - [[verdict-and-evidence]]: Google search fallbacks, the 403 rule, CLIP languages, Grad-CAM and the
   Chandrayaan false alarm. New [[demo]] page with posts tested end to end.
+
+## [2026-12-15] update | review fixes
+
+- [[verdict-and-evidence]]: a Google rating needs its checked claim to cover half the post's
+  words; unrated scores stay 40-59; Grad-CAM does not locate edits; the model lock.
+- [[demo]]: live scores re-tested; Mumbai post removed (lost its ratings), RBI added to avoid.

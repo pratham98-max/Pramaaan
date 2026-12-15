@@ -67,11 +67,14 @@ python -m ml.text.eval_evidence --retrieval
 python -m ml.text.eval_evidence --stance
 # 4. Image tampering model (writes models/image_vit) and the image-caption check
 python -m ml.image.prepare_casia
-python -m ml.image.train_casia
+python -m ml.image.train_casia            # --eval-only re-measures a trained model
+python -m ml.image.gradcam_pointing       # does the heatmap point at the edit?
 python -m ml.consistency.factdrill_pairs   # downloads ~200 public images, 1 request a second
 python -m retrieval.image_index            # fact-checked images for the reused-image check
 # 5. Explanation comparison (SHAP library, LIME, word removal)
 python -m ml.explain.compare_xlmr
+# 6. True claims through the live pipeline (needs GOOGLE_FACTCHECK_API_KEY)
+python -m ml.text.eval_true_claims
 ```
 
 A live demo needs `GOOGLE_FACTCHECK_API_KEY` in `.env`. Tested demo posts and steps:
@@ -90,9 +93,9 @@ response's `model_versions` says what actually ran.
 | Marathi target | Not measured on the PRD gold set; on 87 X-Fact claims (all misleading) recall is 0.575, below 0.75 ([comparison](docs/results/text_style_comparison.md)) | False alarms in Marathi are not measured |
 | Hindi / other language targets | **Not met or not measurable** | Hindi, Marathi and Bangla X-Fact data has almost no true claims, so no macro-F1 for them |
 | Final 0-100 score | **Not measured** | It comes from hand-set rules, not a trained or calibrated model |
-| Image tampering (ViT) | Accuracy 0.781, macro-F1 0.753 on held-out CASIA v2; **no better than the ELA baseline** (0.781 / 0.753) ([results](docs/results/image_casia.md)) | Catches 68% of tampered images and flags 17% of real ones. Only CASIA v2 is tested, so real social-media photos are not measured. The heatmap is Grad-CAM from this model |
-| Image-caption match (CLIP) | ROC-AUC 0.96 en, 0.83 hi, 0.76 mr, 0.39 ta (worse than chance); Bengali untested ([results](docs/results/clip_factdrill.md)) | On FactDrill images with their own or another headline, which is easier than real out-of-context posts. Checked only for en, hi, mr; at its threshold it catches 58% of mismatches and flags 17% of matched pairs |
-| Explanations | Word removal, LIME and the SHAP library are about equally faithful; word removal is 4 to 26 times faster ([results](docs/results/explain_xlmr.md)) | The app uses word removal. No user study was done |
+| Image tampering (ViT) | Accuracy 0.781, macro-F1 0.753 on held-out CASIA v2; **no better than the ELA baseline** (0.781 / 0.753) ([results](docs/results/image_casia.md)) | At the app's flag threshold (0.60) it catches 50% of tampered images and flags 11% of real ones. Only CASIA v2 is tested, so real social-media photos are not measured. The Grad-CAM heatmap's peak falls in the edited area 8% of the time, the same as chance ([results](docs/results/gradcam_casia.md)): it does not show where an edit is |
+| Image-caption match (CLIP) | ROC-AUC 0.85 (95% CI 0.79-0.91) for en, hi and mr together; en 0.96, hi 0.83, mr 0.76 (0.59-0.90); ta 0.39 (no better than chance); Bengali untested ([results](docs/results/clip_factdrill.md)) | About 20 images per language, with fact-checkers' headlines, which is easier than real posts. The app checks only en, hi, mr (chosen from these results, so optimistic); there it catches 64% of mismatches and flags 10% of matched pairs |
+| Explanations | Similar deletion drop for word removal, LIME and the SHAP library, but word removal's insertion gain is about 25-30% lower; it is 4 to 26 times faster ([results](docs/results/explain_xlmr.md)) | 60 claims, no confidence intervals. The app uses word removal for speed. No user study was done |
 | Fusion | **Not trained** | No labelled text-and-image data was found; the score comes from rules. Files named `*_sample*`, `eval_summary.md` and `text_summary.md` in `docs/results/` are smoke tests on tiny or synthetic samples |
 
 Only a fact-checker's rating (Google Fact Check, or a labelled stored document) can mark a post as
@@ -104,9 +107,12 @@ and ratings that disagree read "uncertain". **Without a Google Fact Check API ke
 lift that: an attached image found to be reused from an earlier date, or the optional MM-LLM
 finding the image AI-generated or manipulated. The local tampering check does not.
 
-**Known false alarm:** a rating for a similar but different claim can still set the verdict. "Chandrayaan-3
-landed on the Moon's south pole" (true) scores 20, because fact-checks of *fake videos* of the landing are
-rated False. See `docs/report/ERROR_ANALYSIS.md`, EA-21.
+**Known false alarm:** a rating for a different claim that shares most of the post's words can still set
+the verdict. A Google rating counts only if its checked claim covers half the post's content words, and at
+least two of them; that stopped ratings of fake landing videos, but "Chandrayaan-3 landed on the Moon's
+south pole" (true) still scores 28 from a BOOM rating of "China was first to land on the south pole".
+See `docs/report/ERROR_ANALYSIS.md`, EA-21. On 50 true Tamil claims none was called misleading, but none
+got a rating either, so that test says little ([results](docs/results/true_claims_live.md)).
 
 Link checks accept HTTP 403 only for ratings from Google Fact Check, because some fact-checkers (BOOM)
 block every automated check; a missing page is still rejected. This relaxes the PRD's "HTTP 200" rule

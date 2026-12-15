@@ -7,7 +7,7 @@ sources:
   - code: config/sources.yaml
   - code: apps/extension/src/popup/Popup.tsx
   - code: retrieval/image_index.py
-verified_at: e28a58b
+verified_at: b5cc4e0
 ---
 
 # Live demo guide
@@ -43,12 +43,12 @@ Google Fact Check API key. Scores can change a little when Google's index or the
 
 | Post | Expected | Why |
 |---|---|---|
-| Drinking hot water kills the coronavirus | about 24, Likely misleading | AP News and AFP Fact Check rate it False |
-| 5G कोरोना वायरस | about 24, Likely misleading | Alt News and Vishvas News (Hindi) |
-| Garlic cures coronavirus | about 18, Misleading | BOOM and AFP |
-| UNESCO declared Jana Gana Mana the best national anthem in the world | about 18, Misleading | Factly, Vishvas News, Snopes |
-| Mumbai local trains will be shut down from tomorrow | about 18, Misleading | NewsMobile, The Quint, India Today |
-| Bill Gates wants to implant microchips through the COVID vaccine | about 24, Likely misleading | BOOM and Snopes |
+| Drinking hot water kills the coronavirus | about 28, Likely misleading | AP News rates it False |
+| 5G कोरोना वायरस | about 28, Likely misleading | Alt News (Hindi) |
+| Garlic cures coronavirus | about 24, Likely misleading | AFP Fact Check |
+| UNESCO declared Jana Gana Mana the best national anthem in the world | about 18, Misleading | Factly, Snopes, Fact Crescendo |
+| Bill Gates wants to implant microchips through the COVID vaccine | about 28, Likely misleading | Snopes |
+| PM Modi inaugurated the new Pune metro line today | about 52, Uncertain | No fact-check: shows the system saying it does not know |
 
 Open the **Sources** tab to show the fact-check links, and **Why** for the branch scores and the
 highlighted words (the word model is marked experimental and does not change the score).
@@ -60,26 +60,33 @@ highlighted words (the word model is marked experimental and does not change the
 3. Post date: today.
 4. Drop the image `data/raw/clip_eval/images/324f3df85aec.png` (a photo BOOM fact-checked in 2019).
 5. Expected: about 28, Likely misleading, with the reason "the attached photo appeared online before
-   the claimed date", the 2019 BOOM link under **Why**, and the Grad-CAM heatmap.
+   the claimed date" and the 2019 BOOM link under **Why**.
 
-Only images in the local index (161 FactDrill fact-check images) are recognised this way.
+Only images in the local index (161 FactDrill fact-check images) are recognised this way. This demo
+uses the indexed file itself; resized or recompressed copies still match, cropped ones (5%) do not.
 
 ## An edited image
 
-Drop `data/interim/casia/test/tampered/Tp_D_CRN_M_N_nat00008_art00025_11425.jpg` with any caption.
-The image check reports possible editing and **Why** shows the Grad-CAM heatmap from the tampering
-model. Compare with `data/interim/casia/test/authentic/Au_ani_00004.jpg`.
+Drop `data/interim/casia/test/tampered/Tp_D_NNN_M_N_nat10112_nat10122_11360.jpg` (model score
+0.82) with any caption. The image check reports possible editing. Compare with
+`data/interim/casia/test/authentic/Au_ani_30168.jpg` (0.004). Both are from the held-out test split.
+
+> ⚠️ The heatmap under **Why** shows what the model weighted, not where the edit is: its peak is in
+> the edited area no more often than chance. Do not present it as locating the edit. With no
+> fact-check rating the score stays in the Uncertain range (40-59); the editing warning is a reason.
 
 ## Say this if asked
 
-> ⚠️ Do not demo "Chandrayaan-3 landed on the Moon's south pole" or other true claims that fact-checkers
-> wrote about: debunks of fake media about them can mark them misleading.
+> ⚠️ Do not demo "Chandrayaan-3 landed on the Moon's south pole" or "RBI has announced new 500 rupee
+> notes": both score 28 from ratings of different claims that share their words. Rehearse any other
+> post before using it.
 
 - **Only a fact-checker's rating moves the verdict.** Word matching made a death hoax look credible in
   testing, and a ready-made language model failed our agreement test, so news and stored fact-checks
   are shown as "related" links instead.
-- **Known false alarm:** a true claim can be marked misleading when fact-checks debunk *fake media
-  about* it. "Chandrayaan-3 landed on the Moon's south pole" scores 20 for that reason. Do not use it,
-  and say so if an examiner tries a true claim.
+- **Known false alarm:** a rating only counts when the checked claim shares at least half of the
+  post's words, but a different claim can still pass: "Chandrayaan-3 landed on the Moon's south pole"
+  scores 28 from a rating of "China was first to land on the south pole". Say so if an examiner tries
+  a true claim; it is in the error log (EA-21).
 - **New or local claims** with no fact-check read "Uncertain": the system says when it does not know.
 - **Measured results** are in the README section "What is measured, and what is not".
