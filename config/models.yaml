@@ -10,8 +10,9 @@ text:
 image:
   forensics: "google/vit-base-patch16-224"
 
-consistency:
-  mclip: "sentence-transformers/clip-ViT-B-32-multilingual-v1"
+consistency: # local folders; the branch is "unavailable" when they are missing
+  text_model: "models/pretrained/clip-ViT-B-32-multilingual-v1"
+  image_model: "models/pretrained/clip-ViT-B-32"
 
 retrieval:
   embedder: "models/pretrained/multilingual-e5-base"

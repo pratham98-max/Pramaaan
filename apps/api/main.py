@@ -12,7 +12,7 @@ import numpy as np
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from apps.api.branches.consistency import ConsistencyBranch
+from apps.api.branches.consistency import load_consistency_branch
 from apps.api.branches.image import ImageBranch
 from apps.api.branches.metadata import MetadataBranch
 from apps.api.branches.text import TextBranch
@@ -73,7 +73,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     style_dir = settings.models_config.get("text", {}).get("model_dir", "models/style_xlmr")
     app.state.text_branch = TextBranch(model_dir=Path(style_dir))
     app.state.image_branch = ImageBranch()
-    app.state.consistency_branch = ConsistencyBranch()
+    app.state.consistency_branch = load_consistency_branch(
+        settings.models_config, settings.thresholds_config
+    )
     app.state.metadata_branch = MetadataBranch()
     app.state.stance_classifier = LexicalStanceClassifier()
 

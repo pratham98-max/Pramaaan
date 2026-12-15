@@ -1,0 +1,208 @@
+"""A small Indian-language image-caption test set from FactDrill, and the mCLIP check on it.
+
+Each fact-check has the image from the post it checked and a headline in its language. That
+image with its own headline is a matched pair; with the headline of another fact-check in the
+same language it is a mismatched pair. This measures whether mCLIP can tell a caption about
+the image from an unrelated one. It is easier than real out-of-context posts (where the caption
+is about a similar event), so it is an upper bound for that case.
+
+The threshold (at most 10% of matched pairs flagged) is set on one half of the images and
+reported on the other half.
+
+Run: python -m ml.consistency.factdrill_pairs   (downloads ~200 public images, 1 request a second)
+Writes data/raw/clip_eval/ and docs/results/clip_factdrill.{json,md}.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import re
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+FACTDRILL = Path("data/raw/factdrill")
+OUT = Path("data/raw/clip_eval")
+WANTED = ("hi", "mr", "ta", "bn", "en")
+PER_LANG = 40
+TEXT_MODEL = "models/pretrained/clip-ViT-B-32-multilingual-v1"
+IMAGE_MODEL = "models/pretrained/clip-ViT-B-32"
+_URL = re.compile(r"https?://[^'\"\s,\]]+")
+
+
+@dataclass(frozen=True)
+class Item:
+    """One fact-check: its headline and the image of the post it checked."""
+
+    id: str
+    lang: str
+    caption: str
+    image_url: str
+
+
+def image_url(row: dict[str, str]) -> str | None:
+    """The checked post's image: `top_image`, else the first of `image_links`."""
+    for key in ("top_image", "image_links"):
+        match = _URL.search(row.get(key, ""))
+        if match:
+            return match.group(0)
+    return None
+
+
+def make_pairs(items: list[Item], images: dict[str, str], seed: int = 42) -> list[dict[str, Any]]:
+    """Per downloaded item: its image with its own headline (label 0) and with another (1)."""
+    rng = random.Random(seed)
+    by_lang: dict[str, list[Item]] = {}
+    for item in items:
+        if item.id in images:
+            by_lang.setdefault(item.lang, []).append(item)
+    pairs: list[dict[str, Any]] = []
+    for lang, group in sorted(by_lang.items()):
+        for item in group:
+            others = [o for o in group if o.caption != item.caption]
+            if not others:
+                continue
+            for label, caption in ((0, item.caption), (1, rng.choice(others).caption)):
+                pairs.append(
+                    {
+                        "id": item.id,
+                        "lang": lang,
+                        "text": caption,
+                        "label": label,
+                        "image_path": images[item.id],
+                    }
+                )
+    return pairs
+
+
+def read_items(directory: Path = FACTDRILL) -> list[Item]:
+    """Headline + image for every FactDrill row in the wanted languages."""
+    import openpyxl
+
+    from retrieval.factdrill import LANGS
+
+    items, seen = [], set()
+    for path in sorted(directory.glob("*.xlsx")):
+        lang = next((LANGS[w] for w in path.stem.split("_") if w in LANGS), "en")
+        if lang not in WANTED:
+            continue
+        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        rows = book.active.iter_rows(values_only=True)
+        header = [str(h) for h in next(rows, ())]
+        for values in rows:
+            row = {k: str(v).strip() for k, v in zip(header, values, strict=False) if v}
+            url, title = image_url(row), " ".join(row.get("title", "").split())
+            if url and title and url not in seen:
+                seen.add(url)
+                items.append(Item(hashlib.sha256(url.encode()).hexdigest()[:12], lang, title, url))
+        book.close()
+    return items
+
+
+def _evaluate(pairs: list[dict[str, Any]]) -> dict[str, Any]:
+    from PIL import Image
+
+    from ml.consistency.clip_score import MClipScorer, SentenceTransformerMClipBackend
+    from ml.consistency.cosmos_eval import evaluate_consistency_scores
+
+    scorer = MClipScorer(SentenceTransformerMClipBackend(TEXT_MODEL, IMAGE_MODEL))
+    images = [Image.open(p["image_path"]).convert("RGB") for p in pairs]
+    sims = scorer.score_batch([p["text"] for p in pairs], images)
+    calib = [i for i, p in enumerate(pairs) if int(p["id"], 16) % 2 == 0]
+    report = [i for i, p in enumerate(pairs) if int(p["id"], 16) % 2 == 1]
+    labels = [p["label"] for p in pairs]
+    # The threshold flags at most 10% of correctly captioned images in the calibration half: a
+    # warning on most real posts would be useless. (Best-F1 flagged 70% of matched pairs here.)
+    matched = sorted(sims[i] for i in calib if labels[i] == 0)
+    threshold = matched[int(0.10 * len(matched))]
+
+    def scores(idx: list[int]) -> dict[str, Any]:
+        out = evaluate_consistency_scores([sims[i] for i in idx], [labels[i] for i in idx])
+        flagged = [sims[i] < threshold for i in idx]
+        tp = sum(f and labels[i] == 1 for f, i in zip(flagged, idx, strict=True))
+        fp = sum(f and labels[i] == 0 for f, i in zip(flagged, idx, strict=True))
+        pos = sum(labels[i] == 1 for i in idx)
+        return {
+            "pairs": len(idx),
+            "roc_auc": out["roc_auc"],
+            "mismatch_recall_at_threshold": round(tp / max(1, pos), 4),
+            "matched_flagged_at_threshold": round(fp / max(1, len(idx) - pos), 4),
+        }
+
+    langs = sorted({p["lang"] for p in pairs})
+    return {
+        "threshold_from_calibration_half": round(float(threshold), 4),
+        "report_half": scores(report),
+        "report_half_by_language": {
+            lang: scores([i for i in report if pairs[i]["lang"] == lang]) for lang in langs
+        },
+    }
+
+
+def render(results: dict[str, Any]) -> str:
+    """The Markdown table for docs/results/clip_factdrill.md."""
+    lines = [
+        "# Image-caption match (multilingual CLIP) on FactDrill images",
+        "",
+        "Each fact-check's image with its own headline (matched) or another headline in the same",
+        "language (mismatched). The threshold flags at most 10% of matched pairs in one half of",
+        f"the images ({results['threshold_from_calibration_half']}); results use the other half.",
+        "Easier than real out-of-context posts, where the caption is about a similar event.",
+        "Rebuild: `python -m ml.consistency.factdrill_pairs`.",
+        "",
+        "| Language | Pairs | ROC-AUC | Mismatches caught | Matched pairs wrongly flagged |",
+        "|---|---|---|---|---|",
+    ]
+    rows = {"all": results["report_half"], **results["report_half_by_language"]}
+    for lang, m in rows.items():
+        lines.append(
+            f"| {lang} | {m['pairs']} | {m['roc_auc']:.3f} | "
+            f"{m['mismatch_recall_at_threshold']:.3f} | {m['matched_flagged_at_threshold']:.3f} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    """Download the sample images, build pairs, evaluate, write results."""
+    from scraper.pipeline.image_fetch import download_and_hash_image
+
+    rng = random.Random(42)
+    items = read_items()
+    chosen: list[Item] = []
+    images: dict[str, str] = {}
+    for lang in WANTED:  # old links are often dead: try up to 3x as many, keep PER_LANG
+        group = [i for i in items if i.lang == lang]
+        got = 0
+        for item in rng.sample(group, min(3 * PER_LANG, len(group))):
+            if got == PER_LANG:
+                break
+            chosen.append(item)
+            dest = OUT / "images" / f"{item.id}.png"
+            cached = dest.exists()
+            try:
+                ok = cached or bool(download_and_hash_image(item.image_url, dest))
+            except Exception:  # a dead host or a bad image: try the next one
+                ok = False
+            if ok:
+                images[item.id] = str(dest)
+                got += 1
+            if not cached:
+                time.sleep(1.0)
+    pairs = make_pairs(chosen, images)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "pairs.jsonl").write_text(
+        "\n".join(json.dumps(p, ensure_ascii=False) for p in pairs) + "\n", encoding="utf-8"
+    )
+    results = {"images_downloaded": len(images), "images_tried": len(chosen), **_evaluate(pairs)}
+    Path("docs/results/clip_factdrill.json").write_text(
+        json.dumps(results, indent=2), encoding="utf-8"
+    )
+    Path("docs/results/clip_factdrill.md").write_text(render(results), encoding="utf-8")
+    print(render(results))
+
+
+if __name__ == "__main__":
+    main()

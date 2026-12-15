@@ -28,6 +28,13 @@ evidence_gate:
 stale_image:
   stale_days: 30
 
+consistency:
+  # multilingual CLIP cosine below which caption and image are called mismatched: flags at most
+  # 10% of correctly captioned FactDrill images (docs/results/clip_factdrill.json)
+  min_similarity: 0.2127
+  # only where it was measured to work; Tamil was worse than chance, Bengali untested
+  languages: ["en", "hi", "mr"]
+
 limits:
   max_text_chars: 5000
   max_image_bytes: 5242880 # 5 MB

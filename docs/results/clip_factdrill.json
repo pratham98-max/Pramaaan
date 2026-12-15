@@ -1,0 +1,37 @@
+{
+  "images_downloaded": 160,
+  "images_tried": 402,
+  "threshold_from_calibration_half": 0.2127,
+  "report_half": {
+    "pairs": 162,
+    "roc_auc": 0.7651,
+    "mismatch_recall_at_threshold": 0.5802,
+    "matched_flagged_at_threshold": 0.1728
+  },
+  "report_half_by_language": {
+    "en": {
+      "pairs": 40,
+      "roc_auc": 0.9625,
+      "mismatch_recall_at_threshold": 0.7,
+      "matched_flagged_at_threshold": 0.0
+    },
+    "hi": {
+      "pairs": 44,
+      "roc_auc": 0.8264,
+      "mismatch_recall_at_threshold": 0.5909,
+      "matched_flagged_at_threshold": 0.0909
+    },
+    "mr": {
+      "pairs": 42,
+      "roc_auc": 0.7585,
+      "mismatch_recall_at_threshold": 0.619,
+      "matched_flagged_at_threshold": 0.1905
+    },
+    "ta": {
+      "pairs": 36,
+      "roc_auc": 0.3858,
+      "mismatch_recall_at_threshold": 0.3889,
+      "matched_flagged_at_threshold": 0.4444
+    }
+  }
+}
