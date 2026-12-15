@@ -187,6 +187,9 @@ async def test_a_403_link_is_kept_only_for_a_rating_that_is_used(
             _rated("False", "Hot water cures coronavirus", n=0),
             # On topic but unrated: shown as related, so its link must pass the normal check.
             _rated("", "Drinking hot water cures coronavirus", n=1),
+            # Rated, but the rating does not decide the stance: still related, so same rule.
+            _rated("Partly true", "Hot water cures coronavirus quickly", n=2),
+            _rated("False", "Hot water does not cure coronavirus", n=3),  # denial-blocked
         ],
         link_status=403,
     )

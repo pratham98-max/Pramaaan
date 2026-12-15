@@ -238,8 +238,8 @@ def post_negates(post: str, checked_claim: str) -> bool:
     need = min(2, len(checked))
     parts = [p for p in SENTENCE_SPLIT_RE.split(post) if p.strip()]
     about = [p for p in parts if need and len(content_tokens(p) & checked) >= need]
-    # Either way round: a denial only in the checked claim flips its rating just the same.
-    return bool(_cues(" . ".join(about) if about else post) ^ _cues(checked_claim))
+    # Polarity only: "not" and "never" agree. Either way round a lone denial flips the rating.
+    return bool(_cues(" . ".join(about) if about else post)) != bool(_cues(checked_claim))
 
 
 class StanceClassifier(Protocol):

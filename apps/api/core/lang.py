@@ -47,7 +47,8 @@ def detect_language(text: str) -> SupportedLang:
     bengali_count = 0
     latin_count = 0
 
-    for ch in text:
+    # A link is Latin whatever the post's language, so it does not count.
+    for ch in re.sub(r"(?:https?://|www\.)\S+", " ", text):
         code = ord(ch)
         if 0x0900 <= code <= 0x097F:
             devanagari_count += 1

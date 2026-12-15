@@ -58,7 +58,9 @@ async def test_the_matcher_skips_bad_lines_and_flat_images(tmp_path: Path) -> No
     good = {"dhash": "f0f0f0f0f0f0f0f0", "url": "https://x.in/a", "first_seen_date": "2019-01-01"}
     flat = {**good, "dhash": "0000000000000001", "url": "https://x.in/flat"}
     index = tmp_path / "image_hashes.jsonl"
-    index.write_text(json.dumps(good) + "\n" + json.dumps(flat) + "\n" + '{"dhash": "f0', "utf-8")
+    undated = {"dhash": "0f0f0f0f0f0f0f0f", "url": "https://x.in/b"}  # would fail at match time
+    lines = [json.dumps(r) for r in (good, flat, undated)] + ['{"dhash": "f0']
+    index.write_bytes(("\n".join(lines) + "\n").encode() + b"\xff\xfe not utf-8\n")
     backend = LocalPHashBackend(index)  # a cut-off last line must not stop the API starting
     assert [e["url"] for e in backend.entries] == ["https://x.in/a"]
     assert await backend.search(b"", "0000000000000000") == []  # a flat upload matches nothing
@@ -73,3 +75,26 @@ def test_an_empty_build_keeps_the_last_good_index(tmp_path: Path) -> None:
     assert out.read_text(encoding="utf-8") == "old\n"
     write_index([{"dhash": "f0f0f0f0f0f0f0f0"}], out)
     assert json.loads(out.read_text(encoding="utf-8"))["dhash"] == "f0f0f0f0f0f0f0f0"
+
+
+def test_a_link_outside_the_allowlist_is_not_indexed(tmp_path: Path) -> None:
+    _save(tmp_path, URL, blank=False)
+    # factchecker_modified with a blank article_link falls back to the claimant's post.
+    row = {"top_image": URL, "link": "https://twitter.com/p/1", "publish_date": "29-01-2019"}
+    assert index_entry(row, tmp_path) is None
+
+
+def test_two_builds_do_not_share_a_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import retrieval.image_index as image_index
+
+    out = tmp_path / "image_hashes.jsonl"
+    used: list[str] = []
+    real_replace = image_index.os.replace
+    monkeypatch.setattr(
+        image_index.os, "replace", lambda a, b: (used.append(str(a)), real_replace(a, b))
+    )
+    write_index([{"dhash": "f0f0f0f0f0f0f0f0"}], out)
+    write_index([{"dhash": "0f0f0f0f0f0f0f0f"}], out)
+    assert len(set(used)) == 2 and not list(tmp_path.glob("*.tmp"))

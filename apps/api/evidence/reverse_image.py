@@ -92,13 +92,16 @@ class LocalPHashBackend:
         self.max_hamming = max_hamming
         self.entries: list[dict[str, str]] = []
         if index_path is not None and index_path.exists():
-            with index_path.open("r", encoding="utf-8") as fh:
+            # errors="replace": bad bytes become a line that fails to parse and is skipped.
+            with index_path.open("r", encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     try:  # an optional index must never stop the API starting
                         row = json.loads(line) if line.strip() else None
                     except json.JSONDecodeError:
                         continue
-                    if isinstance(row, dict) and row.get("dhash") and row.get("url"):
+                    if isinstance(row, dict) and all(
+                        row.get(k) for k in ("dhash", "url", "first_seen_date")
+                    ):
                         if not is_low_information(str(row["dhash"]), max_hamming):
                             self.entries.append({k: str(v) for k, v in row.items()})
 

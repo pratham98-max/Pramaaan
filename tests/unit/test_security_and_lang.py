@@ -14,6 +14,11 @@ def test_detect_language_scripts() -> None:
     assert detect_language("Official statement released today.") == "en"
     # One Tamil letter in an English post does not make it Tamil.
     assert detect_language("Official statement released today by the ministry \u0b85") == "en"
+    # A long link does not outvote a short Hindi post.
+    hindi = "\u092f\u0939 \u0916\u092c\u0930 \u091d\u0942\u0920\u0940 \u0939\u0948"
+    assert (
+        detect_language(f"{hindi} https://example.com/fake-news-about-the-election-results") == "hi"
+    )
 
 
 def test_normalize_text_nfc() -> None:

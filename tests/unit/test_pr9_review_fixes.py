@@ -131,3 +131,7 @@ def test_an_uncached_model_id_falls_back_without_downloading(tmp_path: Path) -> 
 def test_a_denial_only_in_the_checked_claim_also_blocks_the_rating() -> None:
     # "Vaccines do not cause autism" rated True says nothing true about the opposite post.
     assert post_negates("Vaccines cause autism", "Vaccines do not cause autism")
+
+
+def test_different_denial_words_are_the_same_polarity() -> None:
+    assert not post_negates("Vaccines do not cause autism", "Vaccines never cause autism")

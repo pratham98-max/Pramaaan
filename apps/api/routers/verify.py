@@ -124,6 +124,7 @@ async def _gather_evidence(
     if not deduped:
         return [], []
 
+    blocked: set[int] = set()
     if skip_link_http:
         valid_candidates = deduped
     else:
@@ -135,7 +136,7 @@ async def _gather_evidence(
                     require_public_dns=require_public_dns,
                     # Google Fact Check lists the publisher's own review; BOOM and others
                     # answer 403 to every automated check (docs/report/ERROR_ANALYSIS.md EA-19).
-                    # Only for a rating that is used: an unrated hit must pass the normal check.
+                    # Only for a rating that is used: see `blocked` below for the rest.
                     accept_forbidden=c.source_type == "factcheck_api" and bool(c.verdict_hint),
                 )
                 for c in deduped
@@ -147,6 +148,13 @@ async def _gather_evidence(
             for cand, chk in zip(deduped, checks, strict=True)
             if not isinstance(chk, BaseException) and chk.ok
         ]
+        # Links that passed only because 403 was accepted; kept only if the rating decides
+        # the stance ("Partly true" or a denial-blocked rating ends up "related").
+        blocked = {
+            id(cand)
+            for cand, chk in zip(deduped, checks, strict=True)
+            if not isinstance(chk, BaseException) and chk.ok and chk.status_code == 403
+        }
 
     items: list[EvidenceItem] = []
     retained: list[EvidenceCandidate] = []
@@ -176,6 +184,8 @@ async def _gather_evidence(
         checked = cand.snippet if cand.source_type == "factcheck_api" else ""
         if post_negates(text, checked):
             stance = "related"
+        if id(cand) in blocked and stance not in ("supports", "contradicts"):
+            continue
         corpus_kept += cand.source_type == "corpus"
         retained.append(cand)
         items.append(

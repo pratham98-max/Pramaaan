@@ -12,8 +12,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 
+from apps.api.evidence.link_check import is_allowlisted_url
 from apps.api.evidence.reverse_image import is_low_information
 from ml.consistency.factdrill_pairs import image_url
 from ml.image.ela import compute_dhash
@@ -27,13 +29,15 @@ OUT = Path("retrieval/index/image_hashes.jsonl")
 def index_entry(row: dict[str, str], image_dir: Path) -> dict[str, str] | None:
     """One index entry for a FactDrill row whose image was downloaded, else None.
 
-    Skipped: no downloaded image, no publish date, or a blank image (a flat image hashes to all
-    zeros, or nearly, and would match every other flat image; ERROR_ANALYSIS EA-01).
+    Skipped: no downloaded image, no publish date, a link outside the evidence allowlist (the
+    extension opens it; with a blank article_link the fallback is the claimant's own post), or a
+    blank image (a flat image hashes to all zeros, or nearly, and would match every other flat
+    image; ERROR_ANALYSIS EA-01).
     """
     url = image_url(row)
     link = row.get("article_link") or row.get("link", "")
     date = DATE.search(row.get("publish_date", ""))
-    if not (url and link.startswith("http") and date):
+    if not (url and link.startswith("http") and is_allowlisted_url(link) and date):
         return None
     path = image_dir / f"{hashlib.sha256(url.encode()).hexdigest()[:12]}.png"
     if not path.exists():
@@ -72,8 +76,10 @@ def write_index(entries: list[dict[str, str]], out: Path) -> None:
     if not entries:
         raise SystemExit(f"No images to index; kept {out} as it was")
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+    # A unique name, so two builds never write the same temporary file.
+    fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=out.name, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps(e) + "\n" for e in entries))
     os.replace(tmp, out)
 
 
