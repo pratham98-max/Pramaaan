@@ -6,6 +6,7 @@
     "left_out": 616
   },
   "vit_train_seconds": 446.9,
+  "app_threshold": 0.6,
   "vit": {
     "support": 1108,
     "macro_f1": 0.753,
@@ -34,6 +35,35 @@
       }
     },
     "authentic_flagged_rate": 0.1682
+  },
+  "vit_app": {
+    "support": 1108,
+    "macro_f1": 0.7059,
+    "fake_precision": 0.6894,
+    "fake_recall": 0.4986,
+    "fake_f1": 0.5787,
+    "accuracy": 0.7608,
+    "confusion_matrix": [
+      [
+        661,
+        82
+      ],
+      [
+        183,
+        182
+      ]
+    ],
+    "tampered_recall_by_original_format": {
+      "JPEG": {
+        "support": 115,
+        "recall": 0.5304
+      },
+      "TIFF": {
+        "support": 250,
+        "recall": 0.484
+      }
+    },
+    "authentic_flagged_rate": 0.1104
   },
   "vit_jpeg75": {
     "support": 1108,

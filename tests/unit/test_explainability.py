@@ -70,7 +70,7 @@ def test_gradcam_overlay_produces_valid_png_and_alt_text() -> None:
     with Image.open(BytesIO(raw_png)) as out_img:
         assert out_img.format == "PNG"
         assert out_img.size == (64, 64)
-    assert "Visual attention" in res.alt_text
+    assert "does not show where an edit is" in res.alt_text
     assert "-" in res.peak_region
 
 

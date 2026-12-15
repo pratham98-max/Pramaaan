@@ -34,7 +34,11 @@ def _describe_peak_region(heatmap: NDArray[np.float32]) -> tuple[str, str]:
     v_label = "upper" if py < h / 3 else "lower" if py > (2 * h) / 3 else "middle"
     h_label = "left" if px < w / 3 else "right" if px > (2 * w) / 3 else "center"
     region = f"{v_label}-{h_label}"
-    alt = f"Visual attention is concentrated in the {region} region of the image."
+    # On CASIA tamper masks the peak is inside the edit at chance rate (gradcam_casia.md).
+    alt = (
+        f"The model weighted the {region} region of the image most. "
+        "This does not show where an edit is."
+    )
     return region, alt
 
 

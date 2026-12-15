@@ -5,7 +5,7 @@ image's original format (TIFF or JPEG, since format was a shortcut before re-enc
 ViT again after re-saving the test images at JPEG quality 75 (as social media recompresses).
 
 Run after `python -m ml.image.prepare_casia`:
-    python -m ml.image.train_casia
+    python -m ml.image.train_casia              # add --eval-only to re-measure a trained model
 Writes models/image_vit/ and docs/results/image_casia.{json,md}.
 """
 
@@ -19,7 +19,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from apps.api.branches.image import VIT_FLAG_THRESHOLD
 from ml.common.metrics import compute_binary_metrics
+from ml.image.prepare_casia import PARQUET
 from ml.image.vit_train import (
     ImageSample,
     extract_tabular_image_features,
@@ -62,11 +64,14 @@ def predict_tampered_prob(
 
 
 def summarise(
-    samples: list[ImageSample], probs: list[float], formats: dict[str, str]
+    samples: list[ImageSample],
+    probs: list[float],
+    formats: dict[str, str],
+    threshold: float = 0.5,
 ) -> dict[str, Any]:
-    """Metrics at threshold 0.5, plus tampered recall split by original file format."""
+    """Metrics at `threshold`, plus tampered recall split by original file format."""
     y_true = [s.label for s in samples]
-    y_pred = [int(p >= 0.5) for p in probs]
+    y_pred = [int(p >= threshold) for p in probs]
     result: dict[str, Any] = compute_binary_metrics(y_true, y_pred).to_dict()
     by_format: dict[str, list[int]] = {}
     for s, pred in zip(samples, y_pred, strict=True):
@@ -79,6 +84,13 @@ def summarise(
     authentic = [pred for s, pred in zip(samples, y_pred, strict=True) if s.label == 0]
     result["authentic_flagged_rate"] = round(sum(authentic) / max(1, len(authentic)), 4)
     return result
+
+
+def _total_images() -> int:
+    """Images in the CASIA copy, counted before any were left out of the splits."""
+    import pyarrow.parquet as pq
+
+    return int(pq.ParquetFile(PARQUET).metadata.num_rows)
 
 
 def render(results: dict[str, Any]) -> str:
@@ -98,20 +110,22 @@ def render(results: dict[str, Any]) -> str:
             "# Image tampering model on CASIA v2 (held-out test split)",
             "",
             f"Train {c['train']}, val {c['val']}, test {c['test']} images; split by source photo, "
-            "every image re-saved as JPEG quality 90. Threshold 0.5. "
+            "every image re-saved as JPEG quality 90. Threshold 0.5 unless stated. "
             "Rebuild: `python -m ml.image.prepare_casia`, then `python -m ml.image.train_casia`.",
             "",
             "| Model | Accuracy | Macro-F1 | Tampered recall | from TIFF | from JPEG "
             "| Real images flagged |",
             "|---|---|---|---|---|---|---|",
             row("ViT (fine-tuned)", results["vit"]),
+            row(f"ViT at {results['app_threshold']:.2f} (what the app flags)", results["vit_app"]),
             row("ViT, test re-saved at JPEG 75", results["vit_jpeg75"]),
             row("ELA + EXIF baseline", results["ela_baseline"]),
             "",
             "- Only CASIA v2 is tested. CASIA v1, Columbia and COVER were not available, so how",
             "  this transfers to other images, and to real social-media photos, is not measured.",
             "- Tampered TIFF originals were compressed once, real images twice, so a gap between",
-            "  the TIFF and JPEG columns points to a compression cue rather than tampering itself.",
+            "  the TIFF and JPEG columns would point to a compression cue rather than tampering.",
+            "  With few tampered images from JPEG, this test cannot settle it either way.",
             f"- {c['left_out']} tampered images were left out because their two source photos fell",
             "  into different splits.",
             "",
@@ -125,42 +139,49 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--out-dir", type=Path, default=Path("models/image_vit"))
+    parser.add_argument("--eval-only", action="store_true", help="measure the existing model")
     args = parser.parse_args()
 
     splits = {
         part: load_image_folder_dataset(DATA / part, part) for part in ("train", "val", "test")
     }
     with (DATA / "manifest.csv").open(encoding="utf-8") as fh:
-        formats = {Path(r["name"]).stem: r["original_format"] for r in csv.DictReader(fh)}
+        rows = list(csv.DictReader(fh))
+    formats = {Path(r["name"]).stem: r["original_format"] for r in rows}
 
-    started = time.perf_counter()
-    train_vit_classifier(
-        splits["train"],
-        splits["val"],
-        args.out_dir,
-        model_name=BASE_MODEL,
-        epochs=args.epochs,
-        batch_size=args.batch_size,
-    )
-    vit_seconds = time.perf_counter() - started
+    results_path = Path("docs/results/image_casia.json")
+    if args.eval_only:
+        vit_seconds = json.loads(results_path.read_text(encoding="utf-8"))["vit_train_seconds"]
+    else:
+        started = time.perf_counter()
+        train_vit_classifier(
+            splits["train"],
+            splits["val"],
+            args.out_dir,
+            model_name=BASE_MODEL,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+        )
+        vit_seconds = time.perf_counter() - started
     test = splits["test"]
     paths = [s.path for s in test]
+    vit_probs = predict_tampered_prob(args.out_dir, paths)
     results: dict[str, Any] = {
         "counts": {
             **{part: len(s) for part, s in splits.items()},
-            "left_out": 12560 - sum(len(s) for s in splits.values()),
+            "left_out": _total_images() - sum(len(s) for s in splits.values()),
         },
         "vit_train_seconds": round(vit_seconds, 1),
-        "vit": summarise(test, predict_tampered_prob(args.out_dir, paths), formats),
+        "app_threshold": VIT_FLAG_THRESHOLD,
+        "vit": summarise(test, vit_probs, formats),
+        "vit_app": summarise(test, vit_probs, formats, VIT_FLAG_THRESHOLD),
         "vit_jpeg75": summarise(test, predict_tampered_prob(args.out_dir, paths, 75), formats),
     }
     ela = train_ela_baseline(splits["train"])
     ela_probs = ela.predict_proba([extract_tabular_image_features(p) for p in paths])[:, 1]
     results["ela_baseline"] = summarise(test, [float(p) for p in ela_probs], formats)
 
-    Path("docs/results/image_casia.json").write_text(
-        json.dumps(results, indent=2), encoding="utf-8"
-    )
+    results_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
     Path("docs/results/image_casia.md").write_text(render(results), encoding="utf-8")
     print(render(results))
 
