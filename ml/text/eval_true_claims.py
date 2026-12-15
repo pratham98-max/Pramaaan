@@ -20,13 +20,14 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import pandas as pd
 
 MISLEADING = {"likely_false", "false"}
 
 
 def sample_true_claims(n: int, seed: int = 13) -> list[str]:
     """A fixed random sample of X-Fact Tamil claims labelled "true"."""
+    import pandas as pd  # not installed in CI; only this function needs it
+
     frames = [pd.read_csv(f) for f in sorted(glob.glob("data/raw/xfact/all_languages/*.csv"))]
     data = pd.concat(frames)
     true = data[(data.label == "true") & (data.language == "ta")].drop_duplicates("claim")
