@@ -1,3 +1,5 @@
+# SMOKE TEST ONLY: train_path and val_path are the same 10-row sample, so the scores mean nothing.
+# The reported model uses style_xlmr.yaml (see README, "Models and evidence").
 # Text training config — Marathi primary (XLM-RoBERTa-base)
 lang: "mr"
 model_name: "xlm-roberta-base"

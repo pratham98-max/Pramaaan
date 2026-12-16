@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,7 +12,7 @@ import numpy as np
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from apps.api.branches.consistency import ConsistencyBranch
+from apps.api.branches.consistency import load_consistency_branch
 from apps.api.branches.image import ImageBranch
 from apps.api.branches.metadata import MetadataBranch
 from apps.api.branches.text import TextBranch
@@ -23,7 +25,39 @@ from apps.api.evidence.reverse_image import ExternalReverseImageBackend, LocalPH
 from apps.api.evidence.stance import LexicalStanceClassifier
 from apps.api.routers import admin, feedback, health, verify
 from retrieval.build_index import VectorIndex
-from retrieval.embed import HashingDenseEmbedder
+from retrieval.embed import HashingDenseEmbedder, SentenceTransformerEmbedder
+
+logger = logging.getLogger(__name__)
+
+
+def load_retriever(index_dir: Path, min_similarity: float) -> LocalCorpusRetriever:
+    """Load the index with the embedder that built it.
+
+    Args:
+        index_dir: folder holding docs.jsonl, vectors.npz and index_meta.json.
+        min_similarity: measured cut-off for the model embedder (hashing keeps 0.50).
+
+    Returns:
+        A retriever. It is empty when the index, or the model that built it, is missing.
+    """
+    has_index = (index_dir / "docs.jsonl").exists() and (index_dir / "vectors.npz").exists()
+    meta_path = index_dir / "index_meta.json"
+    name = "unknown"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        name = str(meta.get("embedder", "hashing"))
+        if has_index and name != "hashing":
+            # A local folder, or a model id already in the Hugging Face cache; never a download.
+            model = SentenceTransformerEmbedder(name, local_files_only=not Path(name).is_dir())
+            return LocalCorpusRetriever(VectorIndex.load(index_dir), model, min_similarity)
+    except Exception as exc:  # start with the fallback rather than not at all
+        logger.warning("evidence index not loaded (embedder: %s): %s", name, exc)
+        has_index = False  # its vectors cannot be searched with another embedder
+    embedder = HashingDenseEmbedder()
+    if has_index:
+        return LocalCorpusRetriever(VectorIndex.load(index_dir), embedder)
+    empty = np.zeros((0, embedder.dim), dtype=np.float32)
+    return LocalCorpusRetriever(VectorIndex(empty, []), embedder)
 
 
 @asynccontextmanager
@@ -36,19 +70,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db_engine = engine
     app.state.db_session_factory = session_factory
 
-    app.state.text_branch = TextBranch()
+    style_dir = settings.models_config.get("text", {}).get("model_dir", "models/style_xlmr")
+    app.state.text_branch = TextBranch(model_dir=Path(style_dir))
     app.state.image_branch = ImageBranch()
-    app.state.consistency_branch = ConsistencyBranch()
+    app.state.consistency_branch = load_consistency_branch(
+        settings.models_config, settings.thresholds_config
+    )
     app.state.metadata_branch = MetadataBranch()
     app.state.stance_classifier = LexicalStanceClassifier()
 
-    embedder = HashingDenseEmbedder()
-    index_dir = Path("retrieval/index")
-    if (index_dir / "docs.jsonl").exists() and (index_dir / "vectors.npz").exists():
-        index = VectorIndex.load(index_dir)
-    else:
-        index = VectorIndex(np.zeros((0, embedder.dim), dtype=np.float32), [])
-    app.state.retriever = LocalCorpusRetriever(index, embedder)
+    retrieval_cfg = settings.thresholds_config.get("retrieval", {})
+    app.state.retriever = load_retriever(
+        Path("retrieval/index"), float(retrieval_cfg.get("min_similarity", 0.50))
+    )
 
     phash_index = Path("retrieval/index/image_hashes.jsonl")
     app.state.local_phash = LocalPHashBackend(phash_index if phash_index.exists() else None)

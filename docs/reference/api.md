@@ -1,0 +1,53 @@
+---
+title: HTTP API
+type: reference
+created: 2026-12-16
+updated: 2026-12-16
+sources:
+  - code: apps/api/routers/verify.py
+  - code: apps/api/routers/feedback.py
+  - code: apps/api/routers/health.py
+  - code: apps/api/routers/admin.py
+  - code: apps/api/schemas/verify.py
+verified_at: a5f3a3d
+---
+
+# HTTP API
+
+The Pydantic models in `apps/api/schemas/verify.py` are the source of truth; the extension's
+types are generated from them ([[extension]]). Interactive docs: `http://localhost:8000/docs`.
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `POST /v1/verify` | form: `text` (required), `image` (file), `image_url`, `meta` (JSON string) | `VerifyResponse` |
+| `GET /v1/verify/{verification_id}/explain` | - | `ExplanationData` from the cache |
+| `POST /v1/feedback` | `FeedbackRequest` JSON | `FeedbackResponse` |
+| `GET /health` | - | `HealthResponse` (status, version, `models_loaded`, `use_mm_llm`) |
+| `GET /v1/admin/feedback` | bearer token | feedback queue |
+| `POST /v1/admin/feedback/{feedback_id}/review` | bearer token, approve or reject | updated item |
+
+## `meta` (`VerifyMeta`)
+
+Optional: `source_url`, `author`, `claimed_date`, `platform`, and `ui_lang` (language of the
+reasons; defaults to the detected language).
+
+## `VerifyResponse`
+
+| Field | Meaning |
+|---|---|
+| `verification_id` | id for the explain and feedback calls |
+| `detected_lang` | en, hi, mr, ta or bn |
+| `score`, `band` | 0-100 and one of false, likely_false, uncertain, likely_credible, credible |
+| `insufficient_evidence` | true when no rating decided it ([[adr-0002-unrated-score-clamp]]) |
+| `branches` | score, status and summary per branch |
+| `reasons` | 1 to 5 reasons, each with an `id` and localised text |
+| `evidence` | up to 5 link-checked sources with `stance` supports, contradicts or related |
+| `explanations` | highlighted words, heatmap PNG and alt text, earlier-image comparison |
+| `model_versions` | what was actually loaded; check this, not `/health` ([[request-flow]]) |
+| `latency_ms`, `is_stub` | timing; `is_stub` is false for every real response |
+
+Errors: 422 for empty text or invalid `meta`, 413 for text or image over the limit, 415 for an
+unsupported image type, 429 from the rate limiter, 404 when an explanation is no longer cached.
+
+> ⚠️ Changing a field here changes the extension: ask before changing the API schema
+> (`AGENTS.md`), then run `make types`.

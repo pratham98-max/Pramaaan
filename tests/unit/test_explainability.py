@@ -70,7 +70,7 @@ def test_gradcam_overlay_produces_valid_png_and_alt_text() -> None:
     with Image.open(BytesIO(raw_png)) as out_img:
         assert out_img.format == "PNG"
         assert out_img.size == (64, 64)
-    assert "Visual attention" in res.alt_text
+    assert "does not show where an edit is" in res.alt_text
     assert "-" in res.peak_region
 
 
@@ -95,3 +95,20 @@ def test_localized_reasons_across_all_five_languages() -> None:
     fallback = build_reasons([], lang="mr")
     assert len(fallback) == 1
     assert fallback[0].id == "no_supporting_sources"
+
+
+def test_long_post_highlights_only_reflect_the_dropped_word() -> None:
+    """Words past the 40-word cap stay in the base and in every variant."""
+    seen: list[list[str]] = []
+
+    def predict(text: str) -> float:
+        seen.append(text.split())
+        return 0.2 + 0.3 * ("rumor" in text) + 0.4 * ("tail" in text)
+
+    words = ["rumor", *["word"] * 49, "tail"]
+    highlights = explain_text_shap("  ".join(words), predict)
+
+    assert [h.token for h in highlights] == ["rumor"]
+    assert seen[0] == words
+    assert all(len(variant) == len(words) - 1 for variant in seen[1:])
+    assert len(seen) == 41  # one base call plus one per attributed word

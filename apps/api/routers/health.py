@@ -15,7 +15,7 @@ async def health_check(request: Request) -> HealthResponse:
     """Return service health and startup model status."""
     settings = get_settings()
     models_loaded = bool(getattr(request.app.state, "models_loaded", False))
-    version = str(settings.models_config.get("version", "0.1.0-stub"))
+    version = str(settings.models_config.get("version", "0.2.0"))
     return HealthResponse(
         status="ok",
         version=version,

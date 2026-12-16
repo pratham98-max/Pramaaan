@@ -11,6 +11,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import FeatureUnion, Pipeline
 
+from apps.api.core.lang import WORD_RE
 from ml.common.calibration import TemperatureScaler, compute_ece
 from ml.common.metrics import compute_per_language_metrics
 from ml.common.seed import set_seed
@@ -47,6 +48,7 @@ class TfidfLogisticBaseline:
                     "word",
                     TfidfVectorizer(
                         analyzer="word",
+                        token_pattern=WORD_RE.pattern,  # the default splits at Indic vowel signs
                         ngram_range=(1, 2),
                         max_features=max_features,
                         sublinear_tf=True,

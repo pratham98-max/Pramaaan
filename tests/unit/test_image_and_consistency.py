@@ -29,8 +29,13 @@ from ml.image.ela import compute_dhash, compute_ela_features, extract_exif_metad
 from ml.image.eval_crossdataset import render_crossdataset_markdown, run_crossdataset_ela_eval
 
 
-def _make_jpeg_bytes(tampered: bool = False, exif_date: str | None = None) -> bytes:
+def _make_jpeg_bytes(
+    tampered: bool = False, exif_date: str | None = None, textured: bool = False
+) -> bytes:
     img = Image.new("RGB", (64, 64), color=(50, 90, 140))
+    if textured:  # vertical columns: a flat image's dHash is (nearly) all zeros
+        for x in range(0, 64, 7):
+            ImageDraw.Draw(img).rectangle([x, 0, x + 2, 64], fill=(220, 230, 240))
     if tampered:
         draw = ImageDraw.Draw(img)
         draw.rectangle([16, 16, 48, 48], fill=(245, 245, 245))
@@ -141,7 +146,7 @@ def test_mclip_cosmos_eval_and_synth_ooc(tmp_path: Path) -> None:
 async def test_reverse_image_backends_and_stale_image_flag() -> None:
     assert get_stale_days_threshold() == 30
 
-    raw = _make_jpeg_bytes(tampered=False, exif_date="2024:01:01 10:00:00")
+    raw = _make_jpeg_bytes(exif_date="2024:01:01 10:00:00", textured=True)
     dhash = compute_dhash(raw)
 
     local = LocalPHashBackend.from_records(

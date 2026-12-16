@@ -87,14 +87,19 @@ def download_and_hash_image(
     owns_client = client is None
     http = client or httpx.Client(timeout=5.0, follow_redirects=False)
     try:
-        resp = http.get(url)
-        if resp.status_code != 200:
-            return None
-        ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
-        if ctype not in ALLOWED_CONTENT_TYPES:
-            return None
-        raw = resp.content
-        if not raw or len(raw) > MAX_IMAGE_BYTES:
+        with http.stream("GET", url) as resp:
+            if resp.status_code != 200:
+                return None
+            ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+            if ctype not in ALLOWED_CONTENT_TYPES:
+                return None
+            body = bytearray()
+            for chunk in resp.iter_bytes():  # stop as soon as it is too big
+                body += chunk
+                if len(body) > MAX_IMAGE_BYTES:
+                    return None
+        raw = bytes(body)
+        if not raw:
             return None
         dhash = compute_dhash(raw)
         dest_path.parent.mkdir(parents=True, exist_ok=True)

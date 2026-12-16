@@ -1,0 +1,69 @@
+# Work log
+
+Append-only. Newest entries at the bottom.
+
+---
+
+## [2026-12-14] setup | docs/ wiki scaffolded
+
+- Categories: concepts - architecture - subsystems - decisions - reference - operations - history
+- Baseline commit: `0262f6e`
+- Created: `docs/{CLAUDE,index,log}.md`, `raw/`, 4 `.claude/commands/docs-*`,
+  and `.claude/scripts/docs-lint.py`
+
+Started in grow mode: one page, [[verdict-and-evidence]], written from the code worked on in
+branch `fix/verdict-bugs`. Existing documents under `docs/` were not moved.
+
+## [2026-12-15] update | repo documents brought in line with the code
+
+- README, ARCHITECTURE (status table), PRD (status note), AGENTS (commands), IMPLEMENTATION_PLAN (phase status),
+  artifacts, datasets (section 8), FINAL_REPORT (sections 3 to 9) and ERROR_ANALYSIS (EA-11 to EA-20).
+- Generated files in `docs/results/` and the design spec and plan under `docs/superpowers/` were not edited.
+- Also: removed "Phase 0" wording and the `0.1.0-stub` version, completed `.env.example`, labelled the 10-row smoke configs and
+  `make train-text`, added `make prepare-text/train-style/evidence-index`, made the smoke evaluation offline and repeatable and
+  regenerated `docs/results/`, regenerated `openapi.json` and the generated API types, excluded `.claude/` from ruff and black.
+
+## [2026-12-15] update | image model, CLIP, live demo
+
+- [[verdict-and-evidence]]: Google search fallbacks, the 403 rule, CLIP languages, Grad-CAM and the
+  Chandrayaan false alarm. New [[demo]] page with posts tested end to end.
+
+## [2026-12-15] update | review fixes
+
+- [[verdict-and-evidence]]: a Google rating needs its checked claim to cover half the post's
+  words; unrated scores stay 40-59; Grad-CAM does not locate edits; the model lock.
+- [[demo]]: live scores re-tested; Mumbai post removed (lost its ratings), RBI added to avoid.
+
+## [2026-12-15] update | CodeRabbit round 3
+
+- [[verdict-and-evidence]]: 403 accepted only for ratings that are used; negation checked both
+  ways; language is the majority script; flat image hashes never indexed or looked up; the
+  search stops at the first allowlisted hit, rated or not; the overlap rule is against the
+  searched claim sentence.
+- [[demo]]: check the image index and demo images exist, not only `models_loaded`.
+
+## [2026-12-15] update | CodeRabbit round 4
+
+- [[verdict-and-evidence]]: a 403 link is kept only when its rating decides the stance; the
+  denial check compares polarity; links are left out of language detection; the image index
+  keeps only allowlisted links (158 entries), skips undated or undecodable lines, and writes a
+  unique temporary file.
+- [[demo]]: restart the API after rebuilding the image index; where the CASIA images come from.
+
+## [2026-12-15] update | CodeRabbit round 5 (pre-merge)
+
+- [[verdict-and-evidence]]: index lines are decoded as strict UTF-8, so a bad byte inside a
+  string skips the line.
+- [[demo]]: restart warning as its own trap; live scores marked as unsaved; index count sourced.
+- `docs/artifacts.md`: `factdrill_pairs` overwrites the CLIP results; FINAL_REPORT and ARCHITECTURE
+  now say 158 indexed images.
+
+## [2026-12-16] complete | wiki filled for all code areas, ADRs added
+
+- New pages: [[request-flow]], [[text-branch]], [[image-branch]], [[consistency-branch]],
+  [[evidence-index]], [[extension]], [[scraper]], [[evaluation]], [[storage-and-security]],
+  [[api]], [[configuration]], [[setup-and-checks]], [[development-history]].
+- Decisions: [[adr-0001-rating-only-verdict]] to [[adr-0010-non-atomic-index-rebuild]].
+- `docs-mode` changed from grow to complete. `index.md` rewritten with reading routes.
+- AGENTS.md corrected: `apps/extension/src/types/api.ts` is hand-written, `apps/extension/src/types/api.generated.ts` is
+  the generated file.

@@ -26,6 +26,27 @@ allowlist:
       name: "PIB Fact Check"
       languages: ["en", "hi", "mr", "ta", "bn"]
 
+    # Added 2026-12-15 with the team's approval: recognised fact-checkers whose ratings Google
+    # Fact Check returned for common Indian rumours.
+    - domain: "factcheck.afp.com"
+      name: "AFP Fact Check"
+      languages: ["en", "hi", "mr", "ta", "bn"]
+    - domain: "indiatoday.in"
+      name: "India Today Fact Check"
+      languages: ["en", "hi", "bn"]
+    - domain: "thequint.com"
+      name: "The Quint WebQoof"
+      languages: ["en", "hi"]
+    - domain: "newsmobile.in"
+      name: "NewsMobile"
+      languages: ["en", "hi"]
+    - domain: "fullfact.org"
+      name: "Full Fact"
+      languages: ["en"]
+    - domain: "snopes.com"
+      name: "Snopes"
+      languages: ["en"]
+
   news_outlets:
     - domain: "reuters.com"
       name: "Reuters"

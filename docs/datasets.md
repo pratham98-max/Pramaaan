@@ -40,8 +40,8 @@
 | **HinFakeNews** | Text | `hi` | `TBD (verify)` | Fake / Real | `TBD (verify repo licence)` | Domain bias toward political news |
 | **FactDrill** | Text, Retrieval, Fusion | 13 Indian langs (`hi, mr, ta, bn, en…`) | `TBD (verify)` | Fact-check verdicts | `TBD (verify academic licence)` | Fact-check article framing vs. raw social post style |
 | **Combined Indic Set (IEEE DataPort)** | Text | `mr, hi, ta, bn` + code-mixed | `TBD (verify)` | Fake / Real | `TBD — IEEE DataPort terms; check redistribution before use` | Requires explicit licence check (`PRD PS3`) |
-| **X-Fact** | Text | Multilingual (incl. `hi, bn, ta`) | `TBD (verify)` | Multi-way veracity | `TBD (verify GitHub/EMNLP licence)` | Sparse Marathi coverage |
-| **BanFakeNews** | Text | `bn` | `TBD (verify)` | Authentic / Fake | `TBD (verify Kaggle/paper licence)` | Class imbalance (authentic majority) |
+| **X-Fact** | Text | Multilingual (incl. `hi, bn, ta`) | `TBD (verify)` | Multi-way veracity | MIT (dataset card) | Sparse Marathi coverage |
+| **BanFakeNews** | Text | `bn` | `TBD (verify)` | Authentic / Fake | Apache-2.0 (BanFakeNews-2.0 dataset card) | Class imbalance (authentic majority) |
 | **IFND (translated)** | Text, Fusion | `en` $\rightarrow$ `mr/hi/ta/bn` | `TBD (verify)` | True / Fake | `TBD (verify)` | Translation artefacts |
 | **CASIA v2.0** | Image forensics (train) | N/A | `TBD (verify)` | Authentic / Tampered | Research-only (verify mirror) | High risk of JPEG compression shortcut overfitting |
 | **CASIA v1.0 / Columbia / COVER** | Image forensics (test) | N/A | `TBD (verify)` | Authentic / Tampered | Research-only | Cross-dataset drop expected; report honestly |
@@ -80,3 +80,69 @@ For binary text classification (`0 = credible`, `1 = misleading`), source labels
 | **IEEE Indic Set** | `real`, `credible`, `0` | `fake`, `misleading`, `1` | — |
 | **X-Fact** | `true`, `mostly-true` | `false`, `mostly-false`, `pants-on-fire`, `half-true`, `partly-false` | `unverifiable`, `other`, `complicated/hard to categorize` |
 | **Pramaan Gold v1** | `credible`, `0` | `misleading`, `1` | `unverifiable` |
+
+---
+
+## 6. Zenodo/BanFakeNews Splits (`python -m ml.text.prepare`, seed 42; no longer used by the style model)
+
+Written to `data/interim/text/` (git-ignored). Counts are `credible / misleading` rows.
+
+| Source | Lang | Licence | train | val | test | `test_xfact` |
+|---|---|---|---|---|---|---|
+| Zenodo 11408513 | `hi` | CC-BY-4.0 | 5864 / 5864 | 733 / 733 | 733 / 733 | - |
+| Zenodo 11408513 | `mr` | CC-BY-4.0 | 556 / 556 | 70 / 70 | 70 / 70 | - |
+| BanFakeNews-2.0 | `bn` | Apache-2.0 | 6000 / 6000 | 750 / 750 | 750 / 750 | - |
+| X-Fact Tamil | `ta` | MIT | 308 / 308 | 38 / 38 | 39 / 39 | - |
+| X-Fact | `hi` | MIT | - | - | - | 0 / 1507 |
+| X-Fact | `mr` | MIT | - | - | - | 0 / 87 |
+| X-Fact | `bn` | MIT | - | - | - | 1 / 567 |
+
+- Hindi and Marathi are headline-only with fact-check words removed. Word-choice differences remain
+  (`गलत`, `साझा`, `नहीं`, `सामायिक`), so in-domain scores on them are optimistic.
+- A few `फ़ैक्ट` tokens glued to the previous word survive the cleaning (51 fake vs 0 real Hindi
+  headlines before balancing), which also inflates the Hindi score.
+- Bangla was checked too: site and fact-check signatures that appeared on fake rows are removed, but
+  style and word differences remain (for example `ভুয়া`, `ব্রেকিং:`).
+- `test_xfact` has one credible row, so report misleading recall only.
+- X-Fact `partly true/misleading` counts as misleading here.
+
+---
+
+## 7. Style-Model Data (`python -m ml.text.prepare --xfact`, seed 42)
+
+**Decision (2026-12-14):** the writing-style model trains on X-Fact (MIT) claims, not on
+Zenodo/BanFakeNews. In those sets "real" and "fake" are different genres (news headlines against
+fact-check descriptions), so a high score measured genre, not credibility.
+
+- X-Fact's own `all_languages` train/dev/test splits; `ood` and `zeroshot` are not used.
+- Only (language, site) groups with both binary labels, balanced 1:1 inside each split, so neither
+  language nor site predicts the label. Duplicates and texts with both labels are dropped.
+- Written to `data/interim/text_xfact/`: train 10124, val 1352, test 2088 rows, in
+  ar, de, es, id, it, ka, pl, pt, ro, sr, ta, tr.
+- Hindi has no group with both labels (aajtak.in is all false), and Marathi and Bangla are not in
+  these splits. Tamil is the only Indic training language.
+- `test_xfact` holds all hi, mr and bn claims (2162 rows, one credible): misleading recall only.
+  Read it next to the false-alarm rate on the balanced test split, because a model that calls
+  everything misleading would score 100%.
+
+
+**Result:** XLM-RoBERTa won on val but its mean per-language test macro-F1 is 0.584, below the 0.60
+bar. It is wired into the app only as an experimental signal with zero weight in the score. See `docs/results/text_style_comparison.md`.
+
+---
+
+## 8. Status of each dataset in this repository (2026-12-15)
+
+| Dataset | Status |
+|---|---|
+| X-Fact | Downloaded. Trains and tests the style model (section 7) |
+| FactDrill | Downloaded. Evidence corpus (22,371 documents); no licence stated |
+| Zenodo 11408513 (hi, mr) | Downloaded, then rejected: "fake" items are fact-check articles (section 6) |
+| BanFakeNews-2.0 | Downloaded, then rejected from the shipped model (section 6) |
+| CASIA v2 (copy: huggingface.co/datasets/KhangTruong/Casia-v2.0) | Downloaded. Trains and tests the image tampering model; no licence stated, research use only |
+| HinFakeNews | Not obtained: the Hugging Face copy needs a login |
+| IEEE Indic set, IFND, MuMiN, COSMOS, NewsCLIPpings, CASIA v1, Columbia, COVER | Not obtained |
+| MMIFND (multimodal, 7 Indian languages) | Its published repository link returned "not found" |
+| Pramaan Gold v1 | Not created: the scraper was never run on live sites |
+
+The "TBD" cells in section 2 were not filled in for datasets that were never obtained.

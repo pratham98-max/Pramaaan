@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
 
 import httpx
+import pytest
 import respx
 from PIL import Image
 
@@ -323,3 +325,30 @@ def test_parse_vishvas_listing_and_crawl_error_resilience() -> None:
     )
     with httpx.Client(transport=httpx.MockTransport(_fail_handler)) as client:
         assert crawl_site(site, client=client, rate_limiter=_NoSleepLimiter()) == []
+
+
+def test_an_oversized_image_is_not_read_to_the_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scraper.pipeline import image_fetch
+
+    monkeypatch.setattr(image_fetch, "is_public_http_url", lambda _url: True)  # no DNS in tests
+
+    sent: list[int] = []
+
+    def chunks() -> Iterator[bytes]:
+        for _ in range(100):  # 100 MB if read in full
+            sent.append(1)
+            yield b"x" * (1 << 20)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=chunks())
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert (
+            image_fetch.download_and_hash_image(
+                "https://example.com/big.png", tmp_path / "big.png", client=client
+            )
+            is None
+        )
+    assert len(sent) <= image_fetch.MAX_IMAGE_BYTES // (1 << 20) + 2

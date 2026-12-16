@@ -44,6 +44,19 @@ class ReverseImageBackend(Protocol):
         ...
 
 
+# A dHash this close to all zeros comes from a flat or nearly flat image; it would match every
+# other flat image, so such hashes are neither indexed nor looked up (ERROR_ANALYSIS EA-01).
+DEFAULT_MAX_HAMMING = 8
+
+
+def is_low_information(dhash: str, max_hamming: int = DEFAULT_MAX_HAMMING) -> bool:
+    """Whether `dhash` is within `max_hamming` bits of a flat image's all-zero hash."""
+    try:
+        return int(dhash, 16).bit_count() <= max_hamming
+    except ValueError:
+        return True
+
+
 def hamming_distance_hex(hash_a: str, hash_b: str) -> int:
     """Compute bitwise Hamming distance between two equal-length hex hashes."""
     if len(hash_a) != len(hash_b):
@@ -73,20 +86,29 @@ def _parse_iso_date(value: str | None) -> datetime | None:
 class LocalPHashBackend:
     """Searches a local JSONL index of fact-check image dHashes/pHashes."""
 
-    def __init__(self, index_path: Path | None = None, max_hamming: int = 8) -> None:
+    def __init__(
+        self, index_path: Path | None = None, max_hamming: int = DEFAULT_MAX_HAMMING
+    ) -> None:
         self.max_hamming = max_hamming
         self.entries: list[dict[str, str]] = []
         if index_path is not None and index_path.exists():
-            with index_path.open("r", encoding="utf-8") as fh:
-                for line in fh:
-                    stripped = line.strip()
-                    if stripped:
-                        row = json.loads(stripped)
-                        if isinstance(row, dict) and row.get("dhash"):
+            with index_path.open("rb") as fh:
+                for raw_line in fh:
+                    try:  # an optional index must never stop the API starting
+                        line = raw_line.decode("utf-8")  # strict: a bad byte skips the line
+                        row = json.loads(line) if line.strip() else None
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        continue
+                    if isinstance(row, dict) and all(
+                        row.get(k) for k in ("dhash", "url", "first_seen_date")
+                    ):
+                        if not is_low_information(str(row["dhash"]), max_hamming):
                             self.entries.append({k: str(v) for k, v in row.items()})
 
     @classmethod
-    def from_records(cls, records: list[dict[str, str]], max_hamming: int = 8) -> LocalPHashBackend:
+    def from_records(
+        cls, records: list[dict[str, str]], max_hamming: int = DEFAULT_MAX_HAMMING
+    ) -> LocalPHashBackend:
         """Create an in-memory LocalPHashBackend (handy for unit tests)."""
         instance = cls(index_path=None, max_hamming=max_hamming)
         instance.entries = records
@@ -95,7 +117,7 @@ class LocalPHashBackend:
     async def search(self, image_bytes: bytes, dhash: str) -> list[ReverseImageMatch]:
         """Return entries whose hex hash falls within `max_hamming` bits of `dhash`."""
         del image_bytes
-        if not dhash:
+        if not dhash or is_low_information(dhash, self.max_hamming):
             return []
         matches: list[ReverseImageMatch] = []
         for entry in self.entries:
@@ -190,22 +212,21 @@ def evaluate_stale_image(
     exif_date: str | None,
     matches: list[ReverseImageMatch],
     stale_days: int | None = None,
-    reference_now: datetime | None = None,
 ) -> StaleImageResult:
     """Flag STALE_IMAGE when EXIF or earliest-seen date is older than claimed date by > stale_days.
 
     Args:
-        claimed_date: Claimed post timestamp (falls back to `reference_now` / current UTC time).
+        claimed_date: Claimed post timestamp. Without one nothing is flagged: an old photo is
+            only "stale" relative to the date the post claims.
         exif_date: EXIF DateTimeOriginal / DateTime extracted from image.
         matches: Reverse-image lookup matches with `first_seen_date`.
         stale_days: Day threshold; defaults to `config/thresholds.yaml:stale_image.stale_days`.
-        reference_now: Optional deterministic current timestamp for tests.
 
     Returns:
         StaleImageResult with `reason_code="STALE_IMAGE"` when stale.
     """
     threshold = stale_days if stale_days is not None else get_stale_days_threshold()
-    claimed_dt = _parse_iso_date(claimed_date) or (reference_now or datetime.now(tz=UTC))
+    claimed_dt = _parse_iso_date(claimed_date)
 
     candidates: list[tuple[datetime, str, ReverseImageMatch | None]] = []
     parsed_exif = _parse_iso_date(exif_date)
@@ -228,8 +249,8 @@ def evaluate_stale_image(
 
     candidates.sort(key=lambda entry: entry[0])
     earliest_dt, earliest_str, earliest_match = candidates[0]
-    days_older = (claimed_dt - earliest_dt).days
-    is_stale = days_older > threshold
+    days_older = (claimed_dt - earliest_dt).days if claimed_dt is not None else None
+    is_stale = days_older is not None and days_older > threshold
 
     return StaleImageResult(
         stale_image_flag=is_stale,

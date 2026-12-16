@@ -3,7 +3,7 @@
   "info": {
     "title": "Pramaan API",
     "description": "Multilingual multimodal misinformation verification backend.",
-    "version": "0.1.0-stub"
+    "version": "0.2.0"
   },
   "paths": {
     "/health": {
@@ -367,6 +367,17 @@
               }
             ],
             "title": "Image"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           },
           "meta": {
             "anyOf": [

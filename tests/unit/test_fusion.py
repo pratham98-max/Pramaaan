@@ -107,6 +107,8 @@ def test_score_calibration_and_evidence_gate() -> None:
 
     assert score_to_band(0.84) == (84, "credible")
     assert score_to_band(0.92, insufficient_evidence=True) == (59, "uncertain")
+    # Without a rating the number must not read as "misleading" either.
+    assert score_to_band(0.29, insufficient_evidence=True) == (40, "uncertain")
 
 
 def test_sklearn_fusion_and_ablation_runner() -> None:

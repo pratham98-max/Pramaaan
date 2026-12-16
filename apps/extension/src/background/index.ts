@@ -1,5 +1,5 @@
-/** Pramaan MV3 background service worker (Phase 0 shell). */
+/** Pramaan MV3 background service worker (no actions registered yet). */
 
 chrome.runtime.onInstalled.addListener(() => {
-  // Phase 8 will register context menu actions and side panel triggers here.
+  // A context menu and side panel are not implemented; the popup is the only entry point.
 });

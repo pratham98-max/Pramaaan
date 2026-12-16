@@ -62,12 +62,12 @@ class VectorIndex:
         order = np.argsort(-sims)[:k]
         return [(self.docs[int(idx)], float(sims[int(idx)])) for idx in order]
 
-    def save(self, index_dir: Path) -> Path:
+    def save(self, index_dir: Path, embedder_name: str = "hashing") -> Path:
         """Persist index vectors/FAISS file and doc metadata inside `index_dir`."""
         index_dir.mkdir(parents=True, exist_ok=True)
         write_corpus_jsonl(index_dir / "docs.jsonl", self.docs)
         np.savez_compressed(index_dir / "vectors.npz", embeddings=self.embeddings)
-        meta = {"backend": self.backend, "count": len(self.docs)}
+        meta = {"backend": self.backend, "count": len(self.docs), "embedder": embedder_name}
         if self._faiss_index is not None:
             import faiss
 
@@ -106,7 +106,7 @@ def build_index_from_corpus(
         else np.zeros((0, active_embedder.dim), dtype=np.float32)
     )
     index = VectorIndex(embs, docs)
-    index.save(index_dir)
+    index.save(index_dir, active_embedder.model_name)
     return index
 
 
@@ -117,10 +117,22 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=Path("retrieval/index"))
     parser.add_argument(
         "--model",
-        default="hashing",
-        help="Embedder: 'hashing' (CPU smoke) or HF model name (e.g. sentence-transformers/LaBSE)",
+        help="Embedder: 'hashing' (default, CPU smoke) or a model folder / HF model name",
     )
     args = parser.parse_args()
+    meta_path = args.out_dir / "index_meta.json"
+    if args.model is None:
+        built_with = "hashing"
+        if meta_path.exists():
+            built_with = json.loads(meta_path.read_text(encoding="utf-8")).get(
+                "embedder", "hashing"
+            )
+        if built_with != "hashing":
+            raise SystemExit(
+                f"{args.out_dir} was built with {built_with}; not overwriting it with hashing. "
+                "Rebuild with `python -m retrieval.factdrill`, or pass --model hashing."
+            )
+        args.model = "hashing"
 
     embedder: TextEmbedder = (
         HashingDenseEmbedder()

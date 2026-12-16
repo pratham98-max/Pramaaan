@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import unicodedata
 
+from apps.api.core.lang import is_marathi
 from scraper.schema import RawPost
 
 TARGET_LANGS = frozenset({"mr", "hi", "ta", "bn", "en"})
-MARATHI_MARKERS = ("आहे", "नाही", "पुणे", "मुंबई", "मराठी", "आणि", "झाले", "येथे", "सांगितले")
 
 
 def detect_lang(text: str) -> str:
@@ -43,9 +43,7 @@ def detect_lang(text: str) -> str:
     if dominant == "bengali":
         return "bn"
     if dominant == "devanagari":
-        if any(marker in normalized for marker in MARATHI_MARKERS):
-            return "mr"
-        return "hi"
+        return "mr" if is_marathi(normalized) else "hi"
     return "en"
 
 

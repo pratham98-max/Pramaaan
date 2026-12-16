@@ -11,7 +11,6 @@ from typing import Annotated, Any
 from urllib.parse import urljoin
 
 import httpx
-import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from PIL import Image
 
@@ -26,6 +25,7 @@ from apps.api.evidence.claim_extract import extract_claims
 from apps.api.evidence.link_check import validate_evidence_url
 from apps.api.evidence.live_lookup import (
     dedupe_candidates,
+    is_rated_factcheck,
     lookup_allowlisted_news,
     lookup_allowlisted_rss,
     lookup_google_factcheck,
@@ -35,7 +35,7 @@ from apps.api.evidence.reverse_image import (
     ReverseImageMatch,
     evaluate_stale_image,
 )
-from apps.api.explain.gradcam import generate_gradcam_overlay
+from apps.api.evidence.stance import post_negates
 from apps.api.explain.reasons import build_reasons
 from apps.api.explain.text_shap import explain_text_shap
 from apps.api.fusion.early import combine_branch_results
@@ -90,7 +90,7 @@ async def _gather_evidence(
     skip_link_http = bool(getattr(request.app.state, "skip_link_http_check", False))
 
     local_task = (
-        asyncio.to_thread(retriever.retrieve, query, 5)
+        asyncio.to_thread(retriever.retrieve, text, 5)
         if retriever is not None
         else asyncio.sleep(0, result=[])
     )
@@ -105,18 +105,26 @@ async def _gather_evidence(
     ev_batches: tuple[Any, ...] = await asyncio.gather(
         local_task, fc_task, news_task, rss_task, return_exceptions=True
     )
+    min_similarity = getattr(retriever, "min_similarity", 0.50)
     candidates: list[EvidenceCandidate] = []
     for batch in ev_batches:
         if isinstance(batch, list):
             for cand in batch:
-                if cand.source_type == "corpus" and cand.similarity < 0.50:
+                if cand.source_type == "corpus" and cand.similarity < min_similarity:
                     continue
                 candidates.append(cand)
 
-    deduped = dedupe_candidates(candidates)[:6]
+    # Live results first: corpus similarities run higher but are not judged, so ranking by
+    # similarity alone would push every live verdict out. At most three corpus matches are kept,
+    # counted after link checks so a dead link is replaced by the next match.
+    ranked = dedupe_candidates(candidates)
+    live = [c for c in ranked if c.source_type != "corpus"]
+    live.sort(key=lambda c: not is_rated_factcheck(c))  # stable: the 5-item cut keeps ratings
+    deduped = live + [c for c in ranked if c.source_type == "corpus"]
     if not deduped:
         return [], []
 
+    blocked: set[int] = set()
     if skip_link_http:
         valid_candidates = deduped
     else:
@@ -126,6 +134,10 @@ async def _gather_evidence(
                     c.url,
                     transport=link_transport,
                     require_public_dns=require_public_dns,
+                    # Google Fact Check lists the publisher's own review; BOOM and others
+                    # answer 403 to every automated check (docs/report/ERROR_ANALYSIS.md EA-19).
+                    # Only for a rating that is used: see `blocked` below for the rest.
+                    accept_forbidden=c.source_type == "factcheck_api" and bool(c.verdict_hint),
                 )
                 for c in deduped
             ],
@@ -136,23 +148,45 @@ async def _gather_evidence(
             for cand, chk in zip(deduped, checks, strict=True)
             if not isinstance(chk, BaseException) and chk.ok
         ]
+        # Links that passed only because 403 was accepted; kept only if the rating decides
+        # the stance ("Partly true" or a denial-blocked rating ends up "related").
+        blocked = {
+            id(cand)
+            for cand, chk in zip(deduped, checks, strict=True)
+            if not isinstance(chk, BaseException) and chk.ok and chk.status_code == 403
+        }
 
     items: list[EvidenceItem] = []
     retained: list[EvidenceCandidate] = []
-    for cand in valid_candidates[:5]:
+    corpus_kept = 0
+    for cand in valid_candidates:
+        if len(items) == 5:
+            break
+        if cand.source_type == "corpus" and corpus_kept == 3:
+            continue
         ev_text = f"{cand.title} {cand.snippet}".strip()
+        # An unrated fact-check is shown, not judged (docs/results/stance_eval.json); word
+        # overlap would also drop matches written in another language than the post.
+        unrated = cand.source_type == "corpus" and cand.verdict_hint is None
         stance = (
-            stance_clf.classify(
+            "related"
+            if unrated or stance_clf is None
+            else stance_clf.classify(
                 query,
                 ev_text,
                 verdict_hint=cand.verdict_hint,
                 source_type=cand.source_type,
             )
-            if stance_clf is not None
-            else "related"
         )
         if stance == "unrelated":
             continue
+        # A fact-check's snippet is the claim it checked; a corpus document has no such text.
+        checked = cand.snippet if cand.source_type == "factcheck_api" else ""
+        if post_negates(text, checked):
+            stance = "related"
+        if id(cand) in blocked and stance not in ("supports", "contradicts"):
+            continue
+        corpus_kept += cand.source_type == "corpus"
         retained.append(cand)
         items.append(
             EvidenceItem(
@@ -353,7 +387,8 @@ async def verify_post(
     )
     image_task = asyncio.to_thread(image_branch.predict, {"image_bytes": image_bytes})
     cons_task = asyncio.to_thread(
-        consistency_branch.predict, {"text": normalized_text, "image_bytes": image_bytes}
+        consistency_branch.predict,
+        {"text": normalized_text, "image_bytes": image_bytes, "lang": detected_lang},
     )
     meta_task = asyncio.to_thread(metadata_branch.predict, {"meta": meta_dict})
     ev_task = _gather_evidence(
@@ -410,7 +445,7 @@ async def verify_post(
     gradcam_png: str | None = None
     gradcam_alt: str | None = None
     if image_bytes is not None:
-        gcam = await asyncio.to_thread(generate_gradcam_overlay, image_bytes)
+        gcam = await asyncio.to_thread(image_branch.explain, image_bytes)
         gradcam_png = gcam.png_base64
         gradcam_alt = gcam.alt_text
 
@@ -464,9 +499,10 @@ async def verify_post(
         explanations=explanation,
         model_versions={
             "pipeline": str(settings.models_config.get("version", "0.1.0")),
-            "text": str(settings.models_config.get("text", {}).get("primary", "xlm-roberta-base")),
-            "image": str(settings.models_config.get("image", {}).get("forensics", "vit-ela")),
-            "retrieval": str(np.asarray([1]).dtype),
+            "text": text_branch.model_name,
+            "image": image_branch.model_name,
+            "consistency": consistency_branch.model_name,
+            "retrieval": getattr(request.app.state.retriever, "version", "unknown"),
         },
         latency_ms=elapsed_ms,
         is_stub=False,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import os
 import re
@@ -14,12 +15,14 @@ from urllib.parse import urlparse
 
 import httpx
 
+from apps.api.core.lang import WORD_RE
 from apps.api.evidence.link_check import (
     get_allowlisted_domains,
     is_allowlisted_url,
     strip_tracking_params,
 )
 from apps.api.evidence.retrieve import EvidenceCandidate
+from apps.api.evidence.stance import content_tokens
 
 GOOGLE_FACTCHECK_ENDPOINT = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
 NEWSAPI_ENDPOINT = "https://newsapi.org/v2/everything"
@@ -41,7 +44,6 @@ _ALLOWLISTED_RSS_FEEDS: tuple[tuple[str, str, str | None], ...] = (
     ("Vishvas News", "https://www.vishvasnews.com/feed/", None),
 )
 _RSS_FEED_CACHE: dict[str, tuple[float, list[tuple[str, str, str, str, str, str | None]]]] = {}
-_KEYWORD_RE = re.compile(r"\w+", re.UNICODE)
 _QUERY_STOPWORDS = frozenset(
     {
         "the",
@@ -92,12 +94,13 @@ def _doc_id_from_url(url: str) -> str:
 
 def build_search_keywords(text: str, max_terms: int = 6) -> str:
     """Extract concise non-stopword search keywords suitable for live API queries."""
-    tokens = _KEYWORD_RE.findall(text)
+    tokens = WORD_RE.findall(text)
     selected: list[str] = []
     seen: set[str] = set()
     for tok in tokens:
         lower = tok.lower()
-        if len(lower) < 3 or lower in _QUERY_STOPWORDS or lower in seen:
+        too_short = len(lower) < 3 and not any(ch.isdigit() for ch in lower)
+        if too_short or lower in _QUERY_STOPWORDS or lower in seen:
             continue
         seen.add(lower)
         selected.append(tok)
@@ -115,35 +118,72 @@ async def lookup_google_factcheck(
     timeout: float = 5.0,
     transport: httpx.AsyncBaseTransport | None = None,
     allowlist: set[str] | None = None,
+    budget: float = 8.0,
 ) -> list[EvidenceCandidate]:
-    """Query Google Fact Check Tools API and return allowlisted EvidenceCandidates."""
+    """Query Google Fact Check Tools API and return allowlisted EvidenceCandidates.
+
+    Up to six searches run one after another; no new one starts after `budget` seconds.
+    """
     key = api_key if api_key is not None else os.getenv("GOOGLE_FACTCHECK_API_KEY", "").strip()
     if not key or not query.strip():
         return []
 
-    kw_query = build_search_keywords(query, max_terms=6)
-    search_terms = [query[:200]]
-    if kw_query and kw_query.lower() != query[:200].strip().lower() and len(query.split()) > 6:
-        search_terms.append(kw_query)
-
-    payload: dict[str, Any] = {}
+    # Google's search is literal: a whole post often finds nothing while a few keywords do.
+    terms = [query[:200], build_search_keywords(query, 6), build_search_keywords(query, 3)]
+    tried: set[tuple[str, str | None]] = set()
+    deadline = time.monotonic() + budget
+    domains = allowlist if allowlist is not None else get_allowlisted_domains()
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-            for term in search_terms:
-                params: dict[str, str | int] = {"query": term, "key": key, "pageSize": max_results}
-                if lang:
-                    params["languageCode"] = lang
-                resp = await client.get(GOOGLE_FACTCHECK_ENDPOINT, params=params)
-                if resp.status_code != 200:
-                    continue
-                data = resp.json()
-                if isinstance(data, dict) and data.get("claims"):
-                    payload = data
-                    break
+            for term in terms:
+                for language in dict.fromkeys([lang, None]):  # then without the language filter
+                    if (term, language) in tried or not term.strip():
+                        continue
+                    if time.monotonic() > deadline:
+                        return []
+                    tried.add((term, language))
+                    params: dict[str, str | int] = {
+                        "query": term,
+                        "key": key,
+                        "pageSize": max_results,
+                    }
+                    if language:
+                        params["languageCode"] = language
+                    try:
+                        resp = await client.get(GOOGLE_FACTCHECK_ENDPOINT, params=params)
+                        payload = resp.json() if resp.status_code == 200 else {}
+                    except (httpx.HTTPError, ValueError):
+                        continue  # one failed search should not end the others
+                    found = _factcheck_candidates(payload, domains)
+                    if found:  # stop at the first search with an allowlisted fact-check
+                        return _drop_loose_ratings(query, found)
     except (httpx.HTTPError, ValueError):
         return []
+    return []
 
-    domains = allowlist if allowlist is not None else get_allowlisted_domains()
+
+# Google returns claims that share words with the search, not necessarily the post's claim:
+# "Chandrayaan landing video is fake" for "Chandrayaan-3 landed", "animal cells" for "a photo of
+# an animal". A rating counts only if the checked claim covers half the post's content words and
+# at least two of them. ponytail: word overlap; a claim-matching model would be stricter.
+RATING_MIN_OVERLAP = 0.5
+RATING_MIN_SHARED_WORDS = 2
+
+
+def _drop_loose_ratings(post: str, found: list[EvidenceCandidate]) -> list[EvidenceCandidate]:
+    """Keep every hit, but only as "related" unless its checked claim matches the post."""
+    post_tokens = content_tokens(post)
+    kept: list[EvidenceCandidate] = []
+    for c in found:
+        shared = post_tokens & content_tokens(c.snippet)
+        if len(shared) < max(RATING_MIN_SHARED_WORDS, RATING_MIN_OVERLAP * len(post_tokens)):
+            c = dataclasses.replace(c, verdict_hint=None)
+        kept.append(c)
+    return kept
+
+
+def _factcheck_candidates(payload: Any, domains: set[str]) -> list[EvidenceCandidate]:
+    """Allowlisted fact-check reviews in one Google Fact Check Tools response."""
     candidates: list[EvidenceCandidate] = []
     for claim in payload.get("claims", []) if isinstance(payload, dict) else []:
         claim_text = str(claim.get("text", "")).strip()
@@ -263,7 +303,7 @@ async def lookup_allowlisted_rss(
         for publisher, link, title, snippet, pub_date, hint in batch:
             if not is_allowlisted_url(link, domains):
                 continue
-            item_terms = {t.lower() for t in _KEYWORD_RE.findall(snippet) if len(t) > 2}
+            item_terms = {t.lower() for t in WORD_RE.findall(snippet) if len(t) > 2}
             shared = q_terms & item_terms
             overlap = len(shared) / max(1, len(q_terms))
             if overlap < 0.30 or (len(q_terms) >= 4 and len(shared) < 2):
@@ -355,12 +395,22 @@ async def lookup_allowlisted_news(
     return candidates
 
 
+def is_rated_factcheck(cand: EvidenceCandidate) -> bool:
+    """A Google Fact Check result that carries the publisher's rating."""
+    return cand.source_type == "factcheck_api" and bool(cand.verdict_hint)
+
+
 def dedupe_candidates(candidates: list[EvidenceCandidate]) -> list[EvidenceCandidate]:
-    """Deduplicate evidence candidates by normalized URL, retaining highest similarity."""
+    """Deduplicate by normalized URL: a rated fact-check wins, then live over corpus, then
+    similarity."""
+
+    def rank(cand: EvidenceCandidate) -> tuple[bool, bool, float]:
+        return is_rated_factcheck(cand), cand.source_type != "corpus", cand.similarity
+
     by_url: dict[str, EvidenceCandidate] = {}
     for cand in candidates:
         norm = strip_tracking_params(cand.url)
         existing = by_url.get(norm)
-        if existing is None or cand.similarity > existing.similarity:
+        if existing is None or rank(cand) > rank(existing):
             by_url[norm] = cand
     return sorted(by_url.values(), key=lambda c: c.similarity, reverse=True)

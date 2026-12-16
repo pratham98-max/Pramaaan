@@ -1,0 +1,143 @@
+---
+title: Verdict and evidence
+type: subsystem
+created: 2026-12-14
+updated: 2026-12-16
+sources:
+  - code: apps/api/routers/verify.py
+  - code: apps/api/fusion/early.py
+  - code: apps/api/evidence/stance.py
+  - code: apps/api/evidence/live_lookup.py
+  - code: apps/api/evidence/retrieve.py
+  - code: apps/api/evidence/reverse_image.py
+  - code: apps/api/core/lang.py
+  - code: config/thresholds.yaml
+  - code: config/sources.yaml
+  - code: apps/api/evidence/link_check.py
+  - code: apps/api/branches/consistency.py
+  - code: apps/api/explain/gradcam.py
+  - code: apps/api/core/lang.py
+  - code: retrieval/image_index.py
+verified_at: a5f3a3d
+---
+
+# Verdict and evidence
+
+## The one rule
+
+Only a fact-checker's **rating** can move the verdict (`apps/api/evidence/stance.py:282`).
+News, unrated fact-check feeds and FactDrill matches are shown as "related". A reused (stale)
+image and the optional multimodal LLM are the only other things that can give a confident
+verdict; otherwise the result is "uncertain" (`apps/api/fusion/early.py:121`), and its score
+stays between 40 and 59 (`apps/api/fusion/calibrate.py:29`).
+
+Why each rule is the way it is: [[adr-0001-rating-only-verdict]], [[adr-0002-unrated-score-clamp]],
+[[adr-0003-rating-word-overlap]], [[adr-0004-accept-403-for-used-ratings]]. Where this sits in a
+request: [[request-flow]].
+
+> ⚠️ Do not let the image or caption checks move an unrated score below 40. Before this was fixed,
+> a ViT flag and a low CLIP match gave 29 labelled "uncertain", the same number the demo shows as
+> "likely misleading". Their warnings appear as reasons instead.
+
+This was decided by the user after measuring. Word overlap scored a death hoax 82 "credible"
+from two "admitted to hospital" headlines, and a ready-made NLI model failed its test
+(`docs/results/stance_eval.json`). Without `GOOGLE_FACTCHECK_API_KEY` nearly every post
+therefore reads "uncertain".
+
+> ⚠️ Do not let word matching or a news story return "supports" or "contradicts" again, even
+> though it looks like the obvious way to make the demo livelier. Both failures above came
+> from that.
+
+## How evidence is gathered
+
+The local index gets the **whole post**; the live lookups get one extracted sentence
+(`apps/api/routers/verify.py:83-93`).
+
+> ⚠️ Do not send the local index the one-sentence claim. Recall@5 falls from 0.84 to 0.52
+> (`docs/results/retrieval_factdrill.json`).
+
+Live results are listed first, rated ones ahead, then at most three corpus matches, counted after
+link checks so a dead link is replaced by the next match (`apps/api/routers/verify.py:118-155`).
+
+> ⚠️ Do not rank all candidates by similarity. Corpus similarities run higher than live ones
+> and pushed a live "False" rating out of the results.
+
+FactDrill matches are never judged (`apps/api/routers/verify.py:155`). Its cut-off,
+`retrieval.min_similarity`, was measured for e5 and does not reject near misses: matches are
+often about another story.
+
+If the post's sentences about the checked claim and the checked claim itself differ in a denial
+(one contains a denial word and the other none; "not" and "never" count the same), a rating is
+not applied (`apps/api/evidence/stance.py:230`). A "not" in an unrelated sentence does not count.
+
+> ⚠️ That check misses Tamil suffix negation and the spelling "नही". A rating
+> for a similar but different claim can still set the verdict: "Chandrayaan-3 landed on the Moon's
+> south pole" (true) scores 20 from ratings of fake landing videos (`docs/report/ERROR_ANALYSIS.md`,
+> EA-21).
+
+Google's search is literal, so the lookup tries the post's first claim sentence, then 6 and 3
+keywords, each with and without the language filter, within 8 seconds. It stops at the first search
+that returns any allowlisted fact-check, rated or not (`apps/api/evidence/live_lookup.py:112`), so
+an unrated hit can end the search before a rated one is found.
+
+> ⚠️ Google returns any checked claim that shares words with the search: fake landing videos for
+> "Chandrayaan-3 landed", "animal cells" for "a photo of an animal". Every Google hit keeps its
+> rating only if its checked claim covers half the content words of the post's first claim sentence
+> (the searched text, `apps/api/routers/verify.py:82`) and at least two of them
+> (`apps/api/evidence/live_lookup.py:169`); otherwise it is "related". Word overlap still passes
+> some different claims ("China landed first on the south pole"; EA-21).
+
+> ⚠️ Link checks send an identifying User-Agent (AP News answers 403 without one) and accept a 403
+> only for Google Fact Check hits whose rating decides the stance (`apps/api/routers/verify.py:140`
+> and `:153`), because BOOM blocks every automated check. A rated hit that ends up "related"
+> ("Partly true", or blocked by the denial check) is dropped if its link answered 403. Accepting
+> 403 for those, news or stored documents would show links that never passed a check.
+
+## Other traps
+
+> ⚠️ The writing-style model has weight 0 (`apps/api/fusion/early.py:81`). It scored macro-F1
+> 0.58 on a balanced test (`docs/results/text_style_comparison.md`). Giving it weight needs a
+> better model and the user's approval.
+
+> ⚠️ Indian-language text must be split with `WORD_RE` (`apps/api/core/lang.py:13`). Python's
+> `\w` drops vowel signs and cuts words apart.
+
+> ⚠️ The language is the script with the most letters (`apps/api/core/lang.py:61`). Checking
+> "any Tamil letter first" made an English post with one stray Tamil character Tamil, which turned
+> off the image-caption check for it.
+
+> ⚠️ A stale image is flagged only when the post has a claimed date
+> (`apps/api/evidence/reverse_image.py:226`). Falling back to today flags every old photo.
+
+> ⚠️ A dHash within 8 bits of all zeros comes from a flat image and matches every other flat
+> image, so such hashes are neither indexed nor looked up
+> (`apps/api/evidence/reverse_image.py:52`). In `image_hashes.jsonl` a line that is not valid
+> UTF-8 (each line is decoded strictly, so a bad byte inside a string counts), is not valid JSON,
+> or lacks `dhash`, `url` or `first_seen_date` is skipped at startup;
+> the values themselves are not checked further. `retrieval/image_index.py` indexes only links on
+> the evidence allowlist, writes a uniquely named temporary file and replaces the index in one
+> step, never with an empty one. The API reads the index only at startup.
+
+> ⚠️ The image-caption check runs only for the languages in `config/thresholds.yaml`
+> (`consistency.languages`: en, hi, mr). Tamil scored no better than chance and Bengali is untested;
+> adding them would put wrong "caption does not match" warnings on posts.
+
+> ⚠️ The heatmap is Grad-CAM only when a ViT is loaded (`apps/api/explain/gradcam.py:76`); its alt
+> text then starts "Grad-CAM". Do not describe it as showing the edit: its peak lands in the
+> edited area at chance rate (`docs/results/gradcam_casia.md`). Grad-CAM hooks the shared model, so
+> `apps/api/branches/image.py` holds a lock around both forward passes. The `pytorch_grad_cam` package must be installed after the CUDA build
+> of torch, or it replaces torch with a CPU-only version (`requirements-ml.txt`).
+
+> ⚠️ `models/`, `retrieval/index/` and `data/raw/` are not in git. The app and tests fall back
+> without them, so a green test run does not show the real model or index working. Build
+> commands are in `README.md`.
+
+## History of the data
+
+The first Hindi and Marathi training set scored 0.97 to 0.99 because its "fake" items were
+fact-check articles and its "real" items ordinary news (`docs/results/text_style_comparison.md`,
+section "Why the training data changed").
+
+> ⚠️ Before training on a new text dataset, run the TF-IDF baseline on it
+> (`python -m ml.text.train --config <config> --baseline-only`). A score near 1.0 means the
+> classes differ in genre or source, not in truthfulness.

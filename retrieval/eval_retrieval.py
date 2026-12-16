@@ -51,7 +51,7 @@ def evaluate_retrieval(
 ) -> dict[str, Any]:
     """Run vector search for all queries and compute overall Recall@k."""
     max_k = max(ks)
-    query_embs = embedder.encode([q.claim for q in queries])
+    query_embs = embedder.encode_queries([q.claim for q in queries])
     retrieved_lists: list[list[str]] = []
     for i in range(len(queries)):
         hits = index.search(query_embs[i], top_k=max_k)

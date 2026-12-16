@@ -1,0 +1,58 @@
+---
+title: Configuration (YAML files and environment variables)
+type: reference
+created: 2026-12-16
+updated: 2026-12-16
+sources:
+  - code: apps/api/core/config.py
+  - code: config/thresholds.yaml
+  - code: config/models.yaml
+  - code: config/sources.yaml
+  - code: config/languages.yaml
+  - code: .env.example
+verified_at: a5f3a3d
+---
+
+# Configuration (YAML files and environment variables)
+
+Settings load once from `.env` and the four YAML files in `config/` (`apps/api/core/config.py`).
+Restart the API after changing any of them.
+
+## `config/thresholds.yaml`
+
+| Key | Value | Used for |
+|---|---|---|
+| `bands.<band>.min/max` | 0-19 false, 20-39 likely_false, 40-59 uncertain, 60-79 likely_credible, 80-100 credible | score to band |
+| `evidence_gate.min_evidence_count` | 1 | ratings needed to leave "uncertain" |
+| `evidence_gate.uncertain_score_cap` | 59 | [[adr-0002-unrated-score-clamp]] |
+| `stale_image.stale_days` | 30 | earlier match this much older than the claimed date is stale |
+| `consistency.min_similarity` | 0.2127 | [[adr-0007-clip-languages]] |
+| `consistency.languages` | en, hi, mr | same |
+| `limits.max_text_chars` | 5000 | request validation |
+| `retrieval.min_similarity` | 0.8467 | e5 cut-off ([[evidence-index]]) |
+
+Code constants that are not in YAML: `VIT_FLAG_THRESHOLD` 0.60 in `apps/api/branches/image.py`
+and `RATING_MIN_OVERLAP` 0.5 / `RATING_MIN_SHARED_WORDS` 2 in `apps/api/evidence/live_lookup.py`.
+
+## Other YAML files
+
+- `config/models.yaml`: model folders (`text.model_dir`, `consistency.text_model` and
+  `image_model`, the retrieval embedder, the optional LLM) and the `version` shown by `/health`.
+- `config/sources.yaml`: the evidence **allowlist**. Ask before changing it (`AGENTS.md`).
+- `config/languages.yaml`: the five supported languages.
+
+## Environment variables (names only; values live in `.env`, never in git)
+
+| Name | Needed for |
+|---|---|
+| `GOOGLE_FACTCHECK_API_KEY` | fact-checker ratings; without it nearly every post is "uncertain" |
+| `NEWS_API_KEY` | news results shown as related |
+| `ADMIN_BEARER_TOKEN`, `HASH_SALT` | admin API and post hashing ([[storage-and-security]]) |
+| `DATABASE_URL` | SQLite by default |
+| `USE_MM_LLM`, `GEMINI_API_KEY` | optional MM-LLM verifier, off by default |
+| `REVERSE_IMAGE_API_KEY`, `REVERSE_IMAGE_ENDPOINT` | optional external reverse-image search |
+| `CORS_ORIGINS`, `APP_ENV`, `LOG_LEVEL` | server |
+| `HF_TOKEN`, `WANDB_API_KEY`, `YOUTUBE_API_KEY` | offline training and scraping only |
+
+> ⚠️ Never print, log or commit a key, and never paste one into a doc page; copy
+> `.env.example` to `.env` and fill it locally.

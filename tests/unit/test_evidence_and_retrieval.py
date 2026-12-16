@@ -115,7 +115,7 @@ def test_claim_extract_and_stance() -> None:
             "Metro timetable confirmed for Sunday",
             "Official press release confirmed Sunday metro timetable",
         )
-        == "supports"
+        == "related"
     )
     assert (
         stance.classify(
@@ -142,7 +142,7 @@ def test_claim_extract_and_stance() -> None:
             "Reserve Bank keeps policy repo rate unchanged after monetary policy meeting",
             source_type="news_api",
         )
-        == "supports"
+        == "related"
     )
     assert (
         stance.classify(
@@ -396,5 +396,5 @@ async def test_rss_lookup_and_boolean_news_query() -> None:
             verdict_hint=hits[0].verdict_hint,
             source_type=hits[0].source_type,
         )
-        == "supports"
+        == "related"
     )

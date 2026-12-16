@@ -382,6 +382,24 @@ export function Popup() {
             className="w-full resize-none border text-sm"
           />
 
+          <label className="mt-2 flex items-center justify-between gap-2 text-xs">
+            <span style={{ color: "var(--color-text-muted)" }}>{t("input.dateLabel")}</span>
+            <input
+              type="date"
+              value={(postMeta.claimed_date ?? "").slice(0, 10)}
+              onChange={(e) =>
+                setPostMeta((prev) => ({ ...prev, claimed_date: e.target.value || undefined }))
+              }
+              style={{
+                backgroundColor: "var(--color-bg)",
+                color: "var(--color-text)",
+                borderColor: "var(--color-border)",
+                borderRadius: "var(--radius-sm)",
+              }}
+              className="border px-2 py-1 text-xs"
+            />
+          </label>
+
           <Dropzone
             file={imageFile}
             previewUrl={imagePreviewUrl ?? extractedImageUrl}

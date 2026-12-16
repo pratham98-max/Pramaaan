@@ -11,6 +11,7 @@ from ml.common.metrics import compute_binary_metrics, compute_per_language_metri
 from ml.common.seed import set_seed
 from ml.text.baseline import TfidfLogisticBaseline
 from ml.text.dataset import (
+    TextRecord,
     compute_class_weights,
     load_hinfakenews,
     load_ieee_indic,
@@ -116,3 +117,11 @@ def test_50_row_baseline_and_eval_pipeline(tmp_path: Path) -> None:
     json_path.write_text(json.dumps(eval_out), encoding="utf-8")
     md = render_markdown_table([json_path])
     assert "| tfidf-lr | overall |" in md
+
+
+def test_baseline_word_features_keep_indic_vowel_signs() -> None:
+    model = TfidfLogisticBaseline()
+    model.fit([TextRecord("यह आहे खोटी", "mr", 1, "t"), TextRecord("ভুয়া খবর தமிழ்", "bn", 0, "t")])
+    names = model.pipeline.named_steps["features"].get_feature_names_out()
+    words = {n.removeprefix("word__") for n in names if n.startswith("word__") and " " not in n}
+    assert {"आहे", "खोटी", "ভুয়া", "தமிழ்"} <= words

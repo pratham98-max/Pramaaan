@@ -27,9 +27,9 @@ def _make_jpeg(pattern: str = "flood") -> bytes:
     img = Image.new("RGB", (48, 48), color=(40, 80, 150))
     draw = ImageDraw.Draw(img)
     if pattern == "flood":
-        # Horizontal stripes produce a distinct dHash
-        for y in range(0, 48, 6):
-            draw.rectangle([0, y, 48, y + 2], fill=(220, 230, 240))
+        # dHash compares horizontal neighbours, so only vertical edges count: narrow columns
+        for x in range(0, 48, 5):
+            draw.rectangle([x, 0, x + 1, 48], fill=(220, 230, 240))
     else:
         # Vertical gradient / columns produce an orthogonal dHash
         for x in range(0, 48, 8):
@@ -61,7 +61,17 @@ def _configure_test_app(tmp_path: Path, flood_dhash: str):
             title="Official press release confirms Sunday metro timetable",
             text="Official metro authority press release confirmed Sunday commuter timetable.",
             published_at="2026-11-28",
-            label="confirmed official",
+            label=None,  # news, not a fact-check: shown as related, never a rating
+        ),
+        CorpusDoc(
+            doc_id="doc-metro-factcheck",
+            source="Factly",
+            url="https://factly.in/fact-check-sunday-metro-timetable-is-real",
+            lang="en",
+            title="Fact check: Sunday metro timetable press release is genuine",
+            text="Metro authority press release confirmed Sunday commuter timetable is genuine.",
+            published_at="2026-11-29",
+            label="True",
         ),
     ]
     embedder = HashingDenseEmbedder()
@@ -167,7 +177,9 @@ async def test_four_required_pipeline_scenarios(tmp_path: Path) -> None:
                 assert b2["score"] >= 60
                 assert b2["band"] in {"credible", "likely_credible"}
                 assert b2["explanations"]["stale_image_flag"] is False
-                assert any(ev["stance"] == "supports" for ev in b2["evidence"])
+                stances = {ev["publisher"]: ev["stance"] for ev in b2["evidence"]}
+                assert stances.get("Factly") == "supports"
+                assert stances.get("The Hindu") == "related"
 
                 # 3) Text only -> image & consistency branches skipped
                 r3 = await client.post(

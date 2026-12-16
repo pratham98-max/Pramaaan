@@ -7,10 +7,13 @@ requires-python = ">=3.11"
 [tool.black]
 line-length = 100
 target-version = ["py311"]
+# .claude/ holds the vendored docs linter, not project code
+extend-exclude = "/\\.claude/"
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "N"]

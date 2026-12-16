@@ -28,7 +28,7 @@ describe("Popup Phase 8 full UI", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
     expect(screen.getByText("Credible sources")).toBeInTheDocument();
-    expect(screen.getByText(/BOOM Live/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sample Checker A/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Why" }));
     expect(screen.getByText("Branch signals")).toBeInTheDocument();
@@ -126,5 +126,25 @@ describe("Popup Phase 8 full UI", () => {
     const body = verifyCall?.[1]?.body;
     expect(body).toBeInstanceOf(FormData);
     expect((body as FormData).get("image_url")).toBe("https://news.example/hero.jpg");
+  });
+
+  it("sends the optional post date with a manual check", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(MOCK_MISLEADING_RESPONSE), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    render(<Popup />);
+    fireEvent.change(screen.getByLabelText("Post caption or claim"), {
+      target: { value: "Flood in Pune today" },
+    });
+    fireEvent.change(screen.getByLabelText("Post date (optional)"), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.click(screen.getByText("Verify post"));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const body = fetchSpy.mock.calls[0]?.[1]?.body as FormData;
+    expect(JSON.parse(String(body.get("meta"))).claimed_date).toBe("2026-12-15");
   });
 });

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,8 @@ class TrainConfig:
     results_path: Path
     hf_repo_id: str = ""
     wandb_project: str = "pramaan-text"
+    test_path: Path | None = None
+    xfact_test_path: Path | None = None
 
     @classmethod
     def from_yaml(cls, path: Path) -> TrainConfig:
@@ -63,6 +66,8 @@ class TrainConfig:
             results_path=Path(raw["results_path"]),
             hf_repo_id=str(raw.get("hf_repo_id", "")),
             wandb_project=str(raw.get("wandb_project", "pramaan-text")),
+            test_path=Path(raw["test_path"]) if "test_path" in raw else None,
+            xfact_test_path=Path(raw["xfact_test_path"]) if "xfact_test_path" in raw else None,
         )
 
 
@@ -86,26 +91,67 @@ def _filter_records_for_lang(records: list[TextRecord], lang: str) -> list[TextR
     return filtered if filtered else records
 
 
+def _fake_recall_by_lang(records: list[TextRecord], preds: list[int]) -> dict[str, float]:
+    """Misleading-class recall per language; the only X-Fact score with enough support."""
+    by_lang = compute_per_language_metrics(
+        [r.label for r in records], preds, [r.lang for r in records]
+    )
+    return {lang: m["fake_recall"] for lang, m in by_lang.items()}
+
+
+def _xfact_support(records: list[TextRecord]) -> dict[str, list[int]]:
+    """``[credible, misleading]`` row counts per language."""
+    counts: dict[str, list[int]] = {}
+    for r in records:
+        counts.setdefault(r.lang, [0, 0])[r.label] += 1
+    return dict(sorted(counts.items()))
+
+
+def _mean_lang_f1(by_lang: dict[str, dict[str, Any]]) -> float:
+    """Unweighted mean of the per-language macro-F1 scores (the model-selection metric)."""
+    scores = [m["macro_f1"] for lang, m in by_lang.items() if lang != "overall"]
+    return round(sum(scores) / len(scores), 4)
+
+
 def run_baseline_experiment(
     config: TrainConfig,
     train_records: list[TextRecord],
     val_records: list[TextRecord],
+    test_records: list[TextRecord] | None = None,
+    xfact_records: list[TextRecord] | None = None,
 ) -> dict[str, Any]:
-    """Train and evaluate the TF-IDF+LR baseline and return results payload."""
+    """Train the TF-IDF+LR baseline; calibrate on val, report on test (val if none given)."""
+    if test_records is not None and not test_records:
+        raise ValueError("test set is empty: fix test_path, or omit it to report on validation")
+    started = time.perf_counter()
     baseline = TfidfLogisticBaseline(seed=config.seed)
     baseline.fit(train_records)
-    res = baseline.evaluate(val_records, calibrate=True)
+    seconds = time.perf_counter() - started
+    val_res = baseline.evaluate(val_records, calibrate=True)
+    res = baseline.evaluate(test_records, calibrate=False) if test_records else val_res
+    xfact_recall = {}
+    if xfact_records:
+        logits = baseline.predict_logits([r.text for r in xfact_records])
+        preds = [int(p >= 0.5) for p in baseline.scaler.predict_proba(logits)[:, 1]]
+        xfact_recall = _fake_recall_by_lang(xfact_records, preds)
     return {
+        "val_mean_lang_f1": _mean_lang_f1(val_res.metrics_by_lang),
+        "test_mean_lang_f1": _mean_lang_f1(res.metrics_by_lang),
         "model": "tfidf-lr",
         "lang": config.lang,
         "seed": config.seed,
         "git_sha": get_git_sha(),
         "train_count": len(train_records),
         "val_count": len(val_records),
+        "test_count": len(test_records or []),
+        "train_seconds": round(seconds, 1),
         "temperature": res.temperature,
         "ece_uncalibrated": res.ece_uncalibrated,
         "ece_calibrated": res.ece_calibrated,
+        "val_metrics_by_lang": val_res.metrics_by_lang,
         "metrics_by_lang": res.metrics_by_lang,
+        "xfact_fake_recall": xfact_recall,
+        "xfact_support": _xfact_support(xfact_records or []),
     }
 
 
@@ -115,8 +161,12 @@ def run_transformer_training(
     val_records: list[TextRecord],
     use_wandb: bool = False,
     push_to_hub: bool = False,
+    test_records: list[TextRecord] | None = None,
+    xfact_records: list[TextRecord] | None = None,
 ) -> dict[str, Any]:
     """Fine-tune a HuggingFace sequence classifier with class weights and calibration."""
+    if test_records is not None and not test_records:
+        raise ValueError("test set is empty: fix test_path, or omit it to report on validation")
     import torch
     from datasets import Dataset
     from transformers import (
@@ -192,6 +242,7 @@ def run_transformer_training(
         fp16=config.fp16 and torch.cuda.is_available(),
         eval_strategy="epoch",
         save_strategy="epoch",
+        save_total_limit=1,
         load_best_model_at_end=True,
         seed=config.seed,
         report_to=report_to,
@@ -204,36 +255,63 @@ def run_transformer_training(
         eval_dataset=val_ds,
         processing_class=tokenizer,
     )
+    started = time.perf_counter()
     trainer.train()
+    seconds = time.perf_counter() - started
 
-    pred_out = trainer.predict(val_ds)
-    logits = np.asarray(pred_out.predictions, dtype=np.float64)
-    y_true = [r.label for r in val_records]
-    langs = [r.lang for r in val_records]
+    def _logits(items: list[TextRecord], ds: Dataset) -> Any:
+        return np.asarray(trainer.predict(ds).predictions, dtype=np.float64)
 
-    raw_probs = TemperatureScaler(temperature=1.0).predict_proba(logits)[:, 1]
+    # Temperature is fitted on val only; test and X-Fact are scored with it unchanged.
+    val_logits = _logits(val_records, val_ds)
+    y_val = [r.label for r in val_records]
     scaler = TemperatureScaler()
-    scaler.fit(logits, y_true)
+    scaler.fit(val_logits, y_val)
+
+    def _preds(logits: Any) -> list[int]:
+        return [int(p >= 0.5) for p in scaler.predict_proba(logits)[:, 1]]
+
+    report = test_records or val_records
+    logits = _logits(report, _to_hf_dataset(test_records)) if test_records else val_logits
+    y_true = [r.label for r in report]
+    raw_probs = TemperatureScaler(temperature=1.0).predict_proba(logits)[:, 1]
     cal_probs = scaler.predict_proba(logits)[:, 1]
-    preds = [int(p >= 0.5) for p in cal_probs]
+    xfact_recall = {}
+    if xfact_records:
+        xfact_logits = _logits(xfact_records, _to_hf_dataset(xfact_records))
+        xfact_recall = _fake_recall_by_lang(xfact_records, _preds(xfact_logits))
 
     trainer.save_model(str(config.output_dir))
     tokenizer.save_pretrained(str(config.output_dir))
+    (config.output_dir / "calibration.json").write_text(
+        json.dumps({"temperature": scaler.temperature}), encoding="utf-8"
+    )
 
     if push_to_hub and config.hf_repo_id:
         trainer.push_to_hub(config.hf_repo_id)
 
+    val_by_lang = compute_per_language_metrics(
+        y_val, _preds(val_logits), [r.lang for r in val_records]
+    )
+    by_lang = compute_per_language_metrics(y_true, _preds(logits), [r.lang for r in report])
     return {
+        "val_mean_lang_f1": _mean_lang_f1(val_by_lang),
+        "test_mean_lang_f1": _mean_lang_f1(by_lang),
         "model": config.model_name,
         "lang": config.lang,
         "seed": config.seed,
         "git_sha": get_git_sha(),
         "train_count": len(train_records),
         "val_count": len(val_records),
+        "test_count": len(test_records or []),
+        "train_seconds": round(seconds, 1),
         "temperature": round(scaler.temperature, 4),
         "ece_uncalibrated": compute_ece(raw_probs, y_true),
         "ece_calibrated": compute_ece(cal_probs, y_true),
-        "metrics_by_lang": compute_per_language_metrics(y_true, preds, langs),
+        "val_metrics_by_lang": val_by_lang,
+        "metrics_by_lang": by_lang,
+        "xfact_fake_recall": xfact_recall,
+        "xfact_support": _xfact_support(xfact_records or []),
     }
 
 
@@ -250,9 +328,19 @@ def main() -> None:
     set_seed(cfg.seed)
     train_records = _filter_records_for_lang(load_pramaan_jsonl(cfg.train_path), cfg.lang)
     val_records = _filter_records_for_lang(load_pramaan_jsonl(cfg.val_path), cfg.lang)
+    test_records = xfact_records = None
+    if cfg.test_path:
+        test_records = _filter_records_for_lang(load_pramaan_jsonl(cfg.test_path), cfg.lang)
+    if cfg.xfact_test_path:
+        xfact_records = _filter_records_for_lang(load_pramaan_jsonl(cfg.xfact_test_path), cfg.lang)
+    results_path = cfg.results_path
 
     if args.baseline_only:
-        payload = run_baseline_experiment(cfg, train_records, val_records)
+        payload = run_baseline_experiment(
+            cfg, train_records, val_records, test_records, xfact_records
+        )
+        if cfg.test_path:  # keep the baseline from overwriting the transformer's results
+            results_path = results_path.with_name("text_style_baseline.json")
     else:
         payload = run_transformer_training(
             cfg,
@@ -260,11 +348,13 @@ def main() -> None:
             val_records,
             use_wandb=args.wandb,
             push_to_hub=args.push_to_hub,
+            test_records=test_records,
+            xfact_records=xfact_records,
         )
 
-    cfg.results_path.parent.mkdir(parents=True, exist_ok=True)
-    cfg.results_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print(f"Wrote metrics to {cfg.results_path}")
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(f"Wrote metrics to {results_path}")
 
 
 if __name__ == "__main__":

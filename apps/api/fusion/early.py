@@ -34,7 +34,7 @@ def combine_branch_results(
     stale_result: StaleImageResult,
     mm_output: MMVerifierOutput | None = None,
 ) -> CombinedVerdict:
-    """Combine parallel branch outputs and validated evidence into a calibrated verdict."""
+    """Combine parallel branch outputs and validated evidence into a rule-based verdict."""
     supports_cnt = sum(1 for ev in evidence if ev.stance == "supports")
     contradicts_cnt = sum(1 for ev in evidence if ev.stance == "contradicts")
     related_cnt = sum(1 for ev in evidence if ev.stance == "related")
@@ -48,29 +48,37 @@ def combine_branch_results(
         and len(evidence) > 0
     )
     effective_contradicts = 0 if mm_cleared else contradicts_cnt
+    disputed = supports_cnt > 0 and effective_contradicts > 0
+    refuted = effective_contradicts > 0 and not disputed
 
-    if effective_contradicts > 0 and effective_contradicts >= supports_cnt:
+    if refuted:
         retrieval_score = max(0.08, 0.25 - 0.05 * effective_contradicts)
         retrieval_weight = 0.35
         retrieval_summary = f"Contradicted by {effective_contradicts} allowlisted source(s)"
-    elif supports_cnt > 0:
+    elif supports_cnt > 0 and not disputed:
         retrieval_score = min(0.95, 0.78 + 0.06 * supports_cnt)
         retrieval_weight = 0.35
         retrieval_summary = f"Supported by {supports_cnt} allowlisted source(s)"
-    elif related_cnt > 0 and not mm_cleared:
-        retrieval_score = 0.58
-        retrieval_weight = 0.30
-        retrieval_summary = f"Related context in {related_cnt} source(s)"
-    else:
+    else:  # "related" alone says nothing about the claim: scored like no evidence
         retrieval_score = 0.50
         retrieval_weight = 0.10
-        retrieval_summary = "No matching allowlisted evidence found"
+        retrieval_summary = (
+            "Fact-checker ratings disagree"
+            if disputed
+            else (
+                f"Related context in {related_cnt} source(s), not judged"
+                if related_cnt > 0 and not mm_cleared
+                else "No matching allowlisted evidence found"
+            )
+        )
 
-    metadata_weight = 0.25 if (allowlisted_source and len(evidence) == 0) else 0.10
+    unjudged = supports_cnt + contradicts_cnt == 0
+    metadata_weight = 0.25 if (allowlisted_source and unjudged) else 0.10
     weighted_sum = 0.0
     total_w = 0.0
     components: list[tuple[float, float, str]] = [
-        (text_res.score, 0.35, text_res.status),
+        # Writing style is experimental (macro-F1 0.58, chance 0.50): shown, never scored.
+        (text_res.score, 0.0, text_res.status),
         (image_res.score, 0.15, image_res.status),
         (consistency_res.score, 0.15, consistency_res.status),
         (metadata_res.score, metadata_weight, metadata_res.status),
@@ -107,11 +115,11 @@ def combine_branch_results(
 
     if stale_result.stale_image_flag:
         p_credible = min(p_credible, 0.28)
-    if effective_contradicts > 0 and effective_contradicts >= supports_cnt:
+    if refuted:
         p_credible = min(p_credible, 0.30)
 
     insufficient = (
-        (len(evidence) == 0 or mm_cleared)
+        (unjudged or disputed or mm_cleared)
         and not stale_result.stale_image_flag
         and not mm_ai_or_morph
     )
@@ -130,10 +138,11 @@ def combine_branch_results(
         flags.append("CONTRADICTING_SOURCES")
     elif supports_cnt > 0:
         flags.append("SUPPORTING_SOURCES")
-    elif len(evidence) == 0 or mm_cleared:
+    elif unjudged or mm_cleared:
         if allowlisted_source and not stale_result.stale_image_flag and not mm_ai_or_morph:
             flags.append("ALLOWLISTED_PUBLISHER")
-        flags.append("NO_SUPPORTING_SOURCES")
+        related_only = related_cnt > 0 and not mm_cleared
+        flags.append("RELATED_FACTCHECKS" if related_only else "NO_SUPPORTING_SOURCES")
 
     if (consistency_res.status == "ok" and consistency_res.features.get("low_clip_sim")) or (
         mm_mismatch
@@ -145,13 +154,6 @@ def combine_branch_results(
         flags.append("IMAGE_MANIPULATION")
         if mm_output is not None and mm_output.image_finding:
             details["IMAGE_MANIPULATION"] = mm_output.image_finding[:500]
-
-    if text_res.status == "ok":
-        suppressed_risk = (supports_cnt > 0 or allowlisted_source) and text_res.score > 0.25
-        if text_res.score <= 0.42 and not suppressed_risk:
-            flags.append("TEXT_RISK")
-        elif text_res.score >= 0.68:
-            flags.append("TEXT_CREDIBLE")
 
     prelim_score, _ = score_to_band(p_credible, insufficient_evidence=insufficient)
     if mm_output is not None:
