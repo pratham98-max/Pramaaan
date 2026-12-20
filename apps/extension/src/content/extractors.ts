@@ -87,6 +87,7 @@ export function extractGenericArticle(doc: Document, url: string): ExtractedPost
       "article p, main p, [itemprop='articleBody'] p, .story-content p, .article-content p, .post-content p"
     )
   )
+    .filter((el) => !el.closest("nav, header, footer, aside"))
     .map((el) => cleanText(el.textContent))
     .filter((p) => p.length >= 40)
     .slice(0, 2)
@@ -96,7 +97,7 @@ export function extractGenericArticle(doc: Document, url: string): ExtractedPost
   const body = ogDesc || articleParas;
   const withArticle =
     articleParas && body && body !== articleParas && !articleParas.includes(body)
-      ? `${body} ${articleParas}`
+      ? `${body}. ${articleParas}`
       : body;
   const combined = cleanText(
     withArticle && !headline.includes(withArticle) ? `${headline}. ${withArticle}` : headline

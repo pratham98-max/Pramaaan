@@ -281,3 +281,132 @@ def test_early_fusion_neutral_no_evidence_and_mm_llm_support() -> None:
     assert ai_image_verdict.band in {"false", "likely_false"}
     assert "IMAGE_MANIPULATION" in ai_image_verdict.reason_flags
     assert "AI generation" in (ai_image_verdict.reason_details.get("IMAGE_MANIPULATION") or "")
+
+    news_corroborated = combine_branch_results(
+        text_res=BranchResult(score=0.50, status="ok", summary="Neutral"),
+        image_res=BranchResult(score=0.0, status="skipped", summary="No image"),
+        consistency_res=BranchResult(score=0.0, status="skipped", summary="No image"),
+        metadata_res=BranchResult(
+            score=0.85,
+            status="ok",
+            summary="Allowlisted",
+            features={"allowlisted_source": True},
+        ),
+        evidence=[
+            EvidenceItem(
+                title="BBC News confirms trade agreement",
+                url="https://www.bbc.com/news/world-asia-india-1",
+                publisher="BBC News",
+                date="2026-12-20",
+                stance="related",
+                similarity=0.82,
+            )
+        ],
+        stale_result=StaleImageResult(
+            stale_image_flag=False,
+            reason_code=None,
+            days_older=None,
+            earliest_seen_date=None,
+            earliest_match=None,
+        ),
+        mm_output=MMVerifierOutput(
+            claim="India and EU signed a trade deal",
+            supported="supported",
+            confidence=0.92,
+            rationale="Confirmed directly by BBC News coverage.",
+            cited_doc_ids=["live-bbc-1"],
+        ),
+    )
+    assert news_corroborated.insufficient_evidence is False
+    assert news_corroborated.score >= 60
+    assert news_corroborated.band in {"likely_credible", "credible"}
+    assert "SUPPORTING_SOURCES" in news_corroborated.reason_flags
+
+    news_contradicted = combine_branch_results(
+        text_res=BranchResult(score=0.50, status="ok", summary="Neutral"),
+        image_res=BranchResult(score=0.0, status="skipped", summary="No image"),
+        consistency_res=BranchResult(score=0.0, status="skipped", summary="No image"),
+        metadata_res=BranchResult(
+            score=0.55,
+            status="ok",
+            summary="Standard",
+            features={"allowlisted_source": False},
+        ),
+        evidence=[
+            EvidenceItem(
+                title="RBI denies 500 rupee note ban",
+                url="https://www.thehindu.com/news/national/rbi-denial",
+                publisher="The Hindu",
+                date="2026-12-20",
+                stance="related",
+                similarity=0.82,
+            )
+        ],
+        stale_result=StaleImageResult(
+            stale_image_flag=False,
+            reason_code=None,
+            days_older=None,
+            earliest_seen_date=None,
+            earliest_match=None,
+        ),
+        mm_output=MMVerifierOutput(
+            claim="RBI will ban 500 rupee notes tomorrow",
+            supported="contradicted",
+            confidence=0.90,
+            rationale="The Hindu reports RBI explicitly denied the rumour.",
+            cited_doc_ids=["live-hindu-1"],
+        ),
+    )
+    assert news_contradicted.insufficient_evidence is False
+    assert news_contradicted.score <= 35
+    assert news_contradicted.band in {"likely_false", "false"}
+    assert "CONTRADICTING_SOURCES" in news_contradicted.reason_flags
+
+    multi_news_corroborated = combine_branch_results(
+        text_res=BranchResult(score=0.50, status="ok", summary="Neutral"),
+        image_res=BranchResult(score=0.85, status="ok", summary="Clean image"),
+        consistency_res=BranchResult(score=0.65, status="ok", summary="Caption matches"),
+        metadata_res=BranchResult(
+            score=0.85,
+            status="ok",
+            summary="Allowlisted",
+            features={"allowlisted_source": True},
+        ),
+        evidence=[
+            EvidenceItem(
+                title="Hindustan Times covers Pune case",
+                url="https://www.hindustantimes.com/cities/pune-news/ketan-agarwal",
+                publisher="hindustantimes.com",
+                date="2026-12-20",
+                stance="related",
+                similarity=0.76,
+            ),
+            EvidenceItem(
+                title="Times of India covers Pune case",
+                url="https://timesofindia.indiatimes.com/city/pune/ketan-agarwal",
+                publisher="timesofindia.indiatimes.com",
+                date="2026-12-20",
+                stance="related",
+                similarity=0.76,
+            ),
+        ],
+        stale_result=StaleImageResult(
+            stale_image_flag=False,
+            reason_code=None,
+            days_older=None,
+            earliest_seen_date=None,
+            earliest_match=None,
+        ),
+        mm_output=MMVerifierOutput(
+            claim="Ketan Agarwal murder case Pune fort",
+            supported="insufficient",
+            confidence=0.90,
+            rationale="Snippets confirm the core case, though omit one secondary court detail.",
+            cited_doc_ids=["live-ht-1", "live-toi-1"],
+        ),
+        live_news_count=2,
+    )
+    assert multi_news_corroborated.insufficient_evidence is False
+    assert multi_news_corroborated.score >= 60
+    assert multi_news_corroborated.band in {"likely_credible", "credible"}
+    assert "SUPPORTING_SOURCES" in multi_news_corroborated.reason_flags

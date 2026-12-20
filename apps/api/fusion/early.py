@@ -33,6 +33,7 @@ def combine_branch_results(
     evidence: list[EvidenceItem],
     stale_result: StaleImageResult,
     mm_output: MMVerifierOutput | None = None,
+    live_news_count: int = 0,
 ) -> CombinedVerdict:
     """Combine parallel branch outputs and validated evidence into a rule-based verdict."""
     supports_cnt = sum(1 for ev in evidence if ev.stance == "supports")
@@ -51,14 +52,57 @@ def combine_branch_results(
     disputed = supports_cnt > 0 and effective_contradicts > 0
     refuted = effective_contradicts > 0 and not disputed
 
+    mm_ai_or_morph = bool(
+        mm_output is not None and mm_output.image_assessment in {"ai_generated", "manipulated"}
+    )
+    mm_mismatch = bool(mm_output is not None and mm_output.image_assessment == "mismatch")
+    mm_supported = bool(
+        mm_output is not None
+        and mm_output.supported == "supported"
+        and mm_output.confidence >= 0.7
+        and (len(mm_output.cited_doc_ids) > 0 or allowlisted_source)
+        and effective_contradicts == 0
+        and not mm_ai_or_morph
+        and not mm_mismatch
+        and not stale_result.stale_image_flag
+    )
+    news_corroborated = bool(
+        (live_news_count >= 2 or (allowlisted_source and live_news_count >= 1))
+        and mm_output is not None
+        and mm_output.supported != "contradicted"
+        and len(mm_output.cited_doc_ids) > 0
+        and effective_contradicts == 0
+        and not mm_ai_or_morph
+        and not mm_mismatch
+        and not stale_result.stale_image_flag
+    )
+    mm_contradicted = bool(
+        mm_output is not None
+        and mm_output.supported == "contradicted"
+        and mm_output.confidence >= 0.7
+        and len(mm_output.cited_doc_ids) > 0
+    )
+
     if refuted:
         retrieval_score = max(0.08, 0.25 - 0.05 * effective_contradicts)
         retrieval_weight = 0.35
         retrieval_summary = f"Contradicted by {effective_contradicts} allowlisted source(s)"
+    elif mm_contradicted:
+        retrieval_score = 0.18
+        retrieval_weight = 0.35
+        retrieval_summary = "Refuted by retrieved sources and AI verification"
     elif supports_cnt > 0 and not disputed:
         retrieval_score = min(0.95, 0.78 + 0.06 * supports_cnt)
         retrieval_weight = 0.35
         retrieval_summary = f"Supported by {supports_cnt} allowlisted source(s)"
+    elif mm_supported and mm_output is not None and not disputed:
+        retrieval_score = min(0.92, 0.74 + 0.14 * float(mm_output.confidence))
+        retrieval_weight = 0.35
+        retrieval_summary = "Corroborated by retrieved sources and AI verification"
+    elif news_corroborated and not disputed:
+        retrieval_score = min(0.85, 0.68 + 0.04 * live_news_count)
+        retrieval_weight = 0.35
+        retrieval_summary = f"Corroborated by {live_news_count} allowlisted news source(s)"
     else:  # "related" alone says nothing about the claim: scored like no evidence
         retrieval_score = 0.50
         retrieval_weight = 0.10
@@ -91,13 +135,8 @@ def combine_branch_results(
 
     p_credible = (weighted_sum / total_w) if total_w > 0 else 0.5
 
-    mm_ai_or_morph = bool(
-        mm_output is not None and mm_output.image_assessment in {"ai_generated", "manipulated"}
-    )
-    mm_mismatch = bool(mm_output is not None and mm_output.image_assessment == "mismatch")
-
     if mm_output is not None:
-        if (
+        if mm_supported or (
             mm_output.supported == "supported"
             and mm_output.confidence >= 0.7
             and effective_contradicts == 0
@@ -120,6 +159,9 @@ def combine_branch_results(
 
     insufficient = (
         (unjudged or disputed or mm_cleared)
+        and not mm_supported
+        and not news_corroborated
+        and not mm_contradicted
         and not stale_result.stale_image_flag
         and not mm_ai_or_morph
     )
@@ -134,9 +176,11 @@ def combine_branch_results(
                 f"Earliest appearance dated {stale_result.earliest_seen_date} "
                 f"({stale_result.days_older} days before claimed date)."
             )
-    if effective_contradicts > 0:
+    if effective_contradicts > 0 or mm_contradicted:
         flags.append("CONTRADICTING_SOURCES")
-    elif supports_cnt > 0:
+    elif supports_cnt > 0 or mm_supported or news_corroborated:
+        if allowlisted_source and not stale_result.stale_image_flag and not mm_ai_or_morph:
+            flags.append("ALLOWLISTED_PUBLISHER")
         flags.append("SUPPORTING_SOURCES")
     elif unjudged or mm_cleared:
         if allowlisted_source and not stale_result.stale_image_flag and not mm_ai_or_morph:

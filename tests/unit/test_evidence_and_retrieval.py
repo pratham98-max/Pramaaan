@@ -19,6 +19,7 @@ from apps.api.evidence.live_lookup import (
     build_boolean_news_query,
     build_search_keywords,
     dedupe_candidates,
+    lookup_allowlisted_bing_news,
     lookup_allowlisted_news,
     lookup_allowlisted_rss,
     lookup_google_factcheck,
@@ -398,3 +399,68 @@ async def test_rss_lookup_and_boolean_news_query() -> None:
         )
         == "related"
     )
+
+
+@pytest.mark.asyncio
+async def test_bing_news_lookup_filters_allowlist_and_extracts_target_url() -> None:
+    bing_xml = """<?xml version="1.0" encoding="utf-8" ?>
+    <rss version="2.0"><channel>
+      <item>
+        <title>Pune fort case probe update</title>
+        <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2fwww.ndtv.com%2findia-news%2fpune-fort-update%3futm_source%3dbing</link>
+        <description>Police filed the chargesheet in Pune.</description>
+        <pubDate>Sun, 20 Dec 2026 07:00:00 GMT</pubDate>
+      </item>
+      <item>
+        <title>Random non-allowlisted site</title>
+        <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2funknown-blog.invalid%2fpost</link>
+        <description>Noise</description>
+      </item>
+    </channel></rss>"""
+
+    hits = await lookup_allowlisted_bing_news(
+        "Pune fort case probe",
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, text=bing_xml)),
+    )
+    assert len(hits) == 1
+    assert hits[0].url == "https://www.ndtv.com/india-news/pune-fort-update"
+    assert hits[0].source_type == "bing_news"
+
+
+def test_hashing_retriever_filters_unrelated_large_corpus() -> None:
+    from retrieval.build_corpus import CorpusDoc
+
+    docs = [
+        CorpusDoc(
+            doc_id=f"d-{i}",
+            title="Unrelated celebrity gossip story",
+            text="Bollywood actor attended film premiere in Mumbai",
+            source="Alt News",
+            url=f"https://www.altnews.in/d-{i}",
+            lang="en",
+            label="false",
+            published_at="2025-01-01",
+        )
+        for i in range(205)
+    ]
+    docs.append(
+        CorpusDoc(
+            doc_id="d-match",
+            title="Garlic coronavirus cure claim debunked",
+            text="Eating garlic does not cure coronavirus infection",
+            source="Snopes",
+            url="https://www.snopes.com/fact-check/garlic",
+            lang="en",
+            label="false",
+            published_at="2025-01-01",
+        )
+    )
+    embedder = HashingDenseEmbedder()
+    embs = embedder.encode([f"{d.title}. {d.text}" for d in docs])
+    retriever = LocalCorpusRetriever(VectorIndex(embs, docs), embedder, min_similarity=0.1)
+
+    unrelated_hits = retriever.retrieve("Reserve Bank repo rate monetary policy", top_k=5)
+    assert unrelated_hits == []
+
+    matched_hits = retriever.retrieve("Garlic cures coronavirus infection", top_k=5)
+    assert any(h.doc_id == "d-match" for h in matched_hits)

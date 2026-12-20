@@ -103,16 +103,12 @@ describe("Popup Phase 8 full UI", () => {
     };
     Object.defineProperty(globalThis, "chrome", { value: mockChrome, configurable: true });
 
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
-      if (url === "https://news.example/hero.jpg") {
-        throw new TypeError("CORS blocked in browser");
-      }
-      return new Response(JSON.stringify(MOCK_MISLEADING_RESPONSE), {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(MOCK_MISLEADING_RESPONSE), {
         status: 200,
         headers: { "Content-Type": "application/json" },
-      });
-    });
+      })
+    );
 
     render(<Popup />);
 
@@ -121,6 +117,9 @@ describe("Popup Phase 8 full UI", () => {
       expect(screen.getByText("Likely misleading")).toBeInTheDocument();
     });
 
+    expect(
+      fetchSpy.mock.calls.some(([u]) => String(u) === "https://news.example/hero.jpg")
+    ).toBe(false);
     const verifyCall = fetchSpy.mock.calls.find(([u]) => String(u).includes("/v1/verify"));
     expect(verifyCall).toBeDefined();
     const body = verifyCall?.[1]?.body;

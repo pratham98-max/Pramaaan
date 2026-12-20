@@ -27,26 +27,6 @@ import type { FeedbackLabel, SupportedLang, VerifyMeta, VerifyResponse } from ".
 type ViewState = "empty" | "loading" | "result" | "error";
 type ResultTab = "result" | "why" | "sources";
 
-const MAX_AUTO_IMAGE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-async function tryLoadImageFromUrl(imageUrl: string): Promise<File | null> {
-  try {
-    const resp = await fetch(imageUrl, { mode: "cors" });
-    if (!resp.ok) return null;
-    const rawType = (resp.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    const blob = await resp.blob();
-    const mimeType = ALLOWED_IMAGE_MIME_TYPES.has(rawType) ? rawType : blob.type;
-    if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType) || blob.size === 0 || blob.size > MAX_AUTO_IMAGE_BYTES) {
-      return null;
-    }
-    const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-    return new File([blob], `page-image.${ext}`, { type: mimeType });
-  } catch {
-    return null;
-  }
-}
-
 function sendExtractMessage(tabId: number): Promise<ExtractedPost | null> {
   return new Promise((resolve) => {
     chrome.tabs.sendMessage(tabId, { type: "PRAMAAN_EXTRACT_POST" }, (resp?: ExtractedPost) => {
@@ -217,20 +197,11 @@ export function Popup() {
     setImagePreviewUrl(null);
 
     const primaryImageUrl = resp.imageUrls?.[0] ?? null;
-    let loadedFile: File | null = null;
-    if (primaryImageUrl) {
-      setExtractedImageUrl(primaryImageUrl);
-      loadedFile = await tryLoadImageFromUrl(primaryImageUrl);
-      if (loadedFile) {
-        setImageFile(loadedFile);
-        setImagePreviewUrl(URL.createObjectURL(loadedFile));
-      }
-    } else {
-      setExtractedImageUrl(null);
-    }
+    // Pass image_url to the FastAPI backend instead of fetching cross-origin from the extension popup.
+    setExtractedImageUrl(primaryImageUrl);
 
     if (autoVerify && resp.text.trim().length >= 20) {
-      await runVerification(resp.text, loadedFile, loadedFile ? null : primaryImageUrl, resp.meta);
+      await runVerification(resp.text, null, primaryImageUrl, resp.meta);
     } else {
       setToastMsg(t("extract.loadedToast"));
     }

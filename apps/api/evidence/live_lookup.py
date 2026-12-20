@@ -11,7 +11,7 @@ import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, quote_plus, urlparse
 
 import httpx
 
@@ -26,6 +26,12 @@ from apps.api.evidence.stance import content_tokens
 
 GOOGLE_FACTCHECK_ENDPOINT = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
 NEWSAPI_ENDPOINT = "https://newsapi.org/v2/everything"
+BING_NEWS_RSS_ENDPOINT = "https://www.bing.com/news/search"
+_BING_SITE_FILTER = (
+    "(site:bbc.com OR site:thehindu.com OR site:indianexpress.com OR site:ndtv.com "
+    "OR site:timesofindia.indiatimes.com OR site:hindustantimes.com OR site:reuters.com "
+    "OR site:apnews.com OR site:altnews.in OR site:boomlive.in)"
+)
 _RSS_CACHE_TTL_SECONDS = 900.0
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _ALLOWLISTED_RSS_FEEDS: tuple[tuple[str, str, str | None], ...] = (
@@ -326,6 +332,108 @@ async def lookup_allowlisted_rss(
             )
     scored.sort(key=lambda pair: pair[0], reverse=True)
     return [cand for _score, cand in scored[:max_results]]
+
+
+def _extract_bing_target_url(raw_link: str) -> str:
+    parsed = urlparse(raw_link.strip())
+    if parsed.hostname and "bing.com" in parsed.hostname:
+        target = parse_qs(parsed.query).get("url", [""])[0]
+        if target:
+            return strip_tracking_params(target)
+    return strip_tracking_params(raw_link)
+
+
+async def _fetch_bing_news_query(
+    search_q: str,
+    domains: set[str],
+    *,
+    max_results: int,
+    timeout: float,
+    transport: httpx.AsyncBaseTransport | None,
+) -> list[EvidenceCandidate]:
+    url = f"{BING_NEWS_RSS_ENDPOINT}?q={quote_plus(search_q)}&format=rss"
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout, follow_redirects=True, transport=transport
+        ) as client:
+            resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+        if resp.status_code != 200 or len(resp.content) > 2 * 1024 * 1024:
+            return []
+        root = ET.fromstring(resp.text)
+    except (httpx.HTTPError, ET.ParseError, ValueError):
+        return []
+
+    out: list[EvidenceCandidate] = []
+    for item in root.findall(".//item"):
+        raw_link = item.findtext("link") or ""
+        clean_url = _extract_bing_target_url(raw_link)
+        if not clean_url or not is_allowlisted_url(clean_url, domains):
+            continue
+        title = " ".join((item.findtext("title") or "").split())
+        if not title:
+            continue
+        raw_desc = item.findtext("description") or ""
+        desc = " ".join(_HTML_TAG_RE.sub(" ", raw_desc).split()) or title
+        pub = (urlparse(clean_url).hostname or "News").removeprefix("www.")
+        source_el = item.find("{http://search.yahoo.com/mrss/}source") or item.find("source")
+        if source_el is not None and source_el.text:
+            pub = " ".join(source_el.text.split())
+        pub_date = _parse_rss_date(item.findtext("pubDate"))
+        out.append(
+            EvidenceCandidate(
+                doc_id=_doc_id_from_url(clean_url),
+                title=title[:300],
+                url=clean_url,
+                publisher=pub[:120],
+                date=pub_date,
+                snippet=f"{title}. {desc}"[:400],
+                similarity=0.76,
+                source_type="bing_news",
+            )
+        )
+        if len(out) >= max_results:
+            break
+    return out
+
+
+async def lookup_allowlisted_bing_news(
+    query: str,
+    *,
+    lang: str | None = None,
+    max_results: int = 5,
+    timeout: float = 7.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+    allowlist: set[str] | None = None,
+) -> list[EvidenceCandidate]:
+    """Query Bing News RSS (no API key) and retain only allowlisted domain URLs."""
+    del lang
+    kw_plain = build_search_keywords(query, max_terms=6).strip()
+    kw_site = build_search_keywords(query, max_terms=4).strip()
+    if not kw_plain:
+        return []
+    domains = allowlist if allowlist is not None else get_allowlisted_domains()
+    if not domains:
+        return []
+
+    plain_hits, site_hits = await asyncio.gather(
+        _fetch_bing_news_query(
+            kw_plain, domains, max_results=max_results, timeout=timeout, transport=transport
+        ),
+        _fetch_bing_news_query(
+            f"{kw_site} {_BING_SITE_FILTER}",
+            domains,
+            max_results=max_results,
+            timeout=timeout,
+            transport=transport,
+        ),
+        return_exceptions=True,
+    )
+    combined: list[EvidenceCandidate] = []
+    if isinstance(site_hits, list):
+        combined.extend(site_hits)
+    if isinstance(plain_hits, list):
+        combined.extend(plain_hits)
+    return dedupe_candidates(combined)[:max_results]
 
 
 async def lookup_allowlisted_news(

@@ -6,9 +6,11 @@ import base64
 import json
 import os
 import re
+from io import BytesIO
 from typing import Any, Literal
 
 import httpx
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from apps.api.core.config import get_settings
@@ -102,7 +104,11 @@ def build_grounded_prompt(
     ]
     return (
         "You are a neutral fact-checking verifier. Rely ONLY on the retrieved evidence snippets "
-        f"below.{image_clause} Never invent or output any URLs. Respond strictly as JSON matching "
+        f"below.{image_clause} Set 'supported' to 'supported' if credible retrieved snippets "
+        "confirm the core event and main claims (even if minor details in a multi-sentence post "
+        "are omitted from short snippets), 'contradicted' if snippets refute or contradict key "
+        "facts, or 'insufficient' if snippets are unrelated or do not verify the claim. Never "
+        "invent or output any URLs. Respond strictly as JSON matching "
         f"keys: {schema_hint}\n\nPOST_TEXT:\n{post_text[:2000]}\n\n"
         f"EVIDENCE_SNIPPETS:\n{json.dumps(snippets, ensure_ascii=False)}"
     )
@@ -117,6 +123,21 @@ def detect_classifier_disagreement(classifier_score: int, mm_output: MMVerifierO
     return False
 
 
+def _compact_image_for_llm(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
+    """Resize large images and encode as JPEG so multimodal requests stay well under timeout."""
+    if len(image_bytes) <= 180_000:
+        return image_bytes, mime_type
+    try:
+        with Image.open(BytesIO(image_bytes)) as img:
+            rgb = img.convert("RGB")
+            rgb.thumbnail((768, 768))
+            buf = BytesIO()
+            rgb.save(buf, format="JPEG", quality=82)
+            return buf.getvalue(), "image/jpeg"
+    except Exception:
+        return image_bytes, mime_type
+
+
 async def verify_with_mm_llm(
     post_text: str,
     evidence: list[EvidenceCandidate],
@@ -126,7 +147,7 @@ async def verify_with_mm_llm(
     use_mm_llm: bool | None = None,
     api_key: str | None = None,
     model_name: str | None = None,
-    timeout: float = 8.0,
+    timeout: float = 15.0,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> MMVerifierOutput | None:
     """Run optional evidence-grounded Gemini verifier when USE_MM_LLM is enabled.
@@ -142,39 +163,54 @@ async def verify_with_mm_llm(
     if not key:
         return None
 
-    model = model_name or str(
-        settings.models_config.get("llm", {}).get("model", "gemini-2.5-flash")
+    llm_cfg = settings.models_config.get("llm", {})
+    model = model_name or str(llm_cfg.get("model", "gemini-3.1-flash-lite"))
+    fallbacks = (
+        []
+        if (model_name is not None or transport is not None)
+        else [str(m) for m in llm_cfg.get("fallback_models", []) if str(m) and str(m) != model]
     )
+    candidate_models = [model, *fallbacks]
+
     parts: list[dict[str, Any]] = [
         {"text": build_grounded_prompt(post_text, evidence, has_image=bool(image_bytes))}
     ]
     if image_bytes:
+        compact_bytes, compact_mime = _compact_image_for_llm(image_bytes, image_mime_type)
         parts.append(
             {
                 "inline_data": {
-                    "mime_type": image_mime_type,
-                    "data": base64.b64encode(image_bytes).decode("ascii"),
+                    "mime_type": compact_mime,
+                    "data": base64.b64encode(compact_bytes).decode("ascii"),
                 }
             }
         )
 
-    endpoint = f"{_GEMINI_API_BASE}/{model}:generateContent?key={key}"
     body = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
 
+    parsed_json: dict[str, Any] | None = None
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-            resp = await client.post(endpoint, json=body)
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-        parsed_json = json.loads(raw_text)
-        if not isinstance(parsed_json, dict):
-            return None
+            for m in candidate_models:
+                endpoint = f"{_GEMINI_API_BASE}/{m}:generateContent?key={key}"
+                resp = await client.post(endpoint, json=body)
+                if resp.status_code in {404, 429}:
+                    continue
+                if resp.status_code != 200:
+                    return None
+                data = resp.json()
+                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                candidate_obj = json.loads(raw_text)
+                if isinstance(candidate_obj, dict):
+                    parsed_json = candidate_obj
+                break
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError):
+        return None
+
+    if parsed_json is None:
         return None
 
     allowed_ids = {ev.doc_id for ev in evidence}

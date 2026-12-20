@@ -21,11 +21,12 @@ from apps.api.core.logging import log_verification_event
 from apps.api.core.rate_limit import enforce_rate_limit
 from apps.api.core.security import hash_text, is_safe_public_url
 from apps.api.db.models import VerificationRecord
-from apps.api.evidence.claim_extract import extract_claims
+from apps.api.evidence.claim_extract import SENTENCE_SPLIT_RE, extract_claims
 from apps.api.evidence.link_check import validate_evidence_url
 from apps.api.evidence.live_lookup import (
     dedupe_candidates,
     is_rated_factcheck,
+    lookup_allowlisted_bing_news,
     lookup_allowlisted_news,
     lookup_allowlisted_rss,
     lookup_google_factcheck,
@@ -80,11 +81,17 @@ async def _gather_evidence(
     text: str,
 ) -> tuple[list[EvidenceItem], list[EvidenceCandidate]]:
     query = claims[0] if claims else text[:200]
+    first_part = next(
+        (p.strip() for p in SENTENCE_SPLIT_RE.split(" ".join(text.split())) if len(p.split()) >= 4),
+        "",
+    )[:200]
+    lead_query = first_part or query[:200]
     retriever = getattr(request.app.state, "retriever", None)
     stance_clf = getattr(request.app.state, "stance_classifier", None)
     fc_transport = getattr(request.app.state, "factcheck_transport", None)
     news_transport = getattr(request.app.state, "news_transport", None)
     rss_transport = getattr(request.app.state, "rss_transport", None)
+    bing_transport = getattr(request.app.state, "bing_transport", None)
     link_transport = getattr(request.app.state, "link_transport", None)
     require_public_dns = bool(getattr(request.app.state, "require_public_dns", True))
     skip_link_http = bool(getattr(request.app.state, "skip_link_http_check", False))
@@ -96,14 +103,25 @@ async def _gather_evidence(
     )
     fc_task = lookup_google_factcheck(query, lang=lang, transport=fc_transport)
     news_task = lookup_allowlisted_news(query, lang=lang, transport=news_transport)
+    rss_query = f"{lead_query} {query}"[:240] if lead_query != query[:200] else query
     rss_task = (
-        lookup_allowlisted_rss(query, transport=rss_transport)
+        lookup_allowlisted_rss(rss_query, transport=rss_transport)
         if (rss_transport is not None or news_transport is None)
+        else asyncio.sleep(0, result=[])
+    )
+    bing_task = (
+        lookup_allowlisted_bing_news(lead_query, lang=lang, transport=bing_transport)
+        if (bing_transport is not None or news_transport is None)
+        else asyncio.sleep(0, result=[])
+    )
+    extra_bing_task = (
+        lookup_allowlisted_bing_news(query[:200], lang=lang, transport=bing_transport)
+        if (query != lead_query and (bing_transport is not None or news_transport is None))
         else asyncio.sleep(0, result=[])
     )
 
     ev_batches: tuple[Any, ...] = await asyncio.gather(
-        local_task, fc_task, news_task, rss_task, return_exceptions=True
+        local_task, fc_task, news_task, rss_task, bing_task, extra_bing_task, return_exceptions=True
     )
     min_similarity = getattr(retriever, "min_similarity", 0.50)
     candidates: list[EvidenceCandidate] = []
@@ -119,7 +137,15 @@ async def _gather_evidence(
     # counted after link checks so a dead link is replaced by the next match.
     ranked = dedupe_candidates(candidates)
     live = [c for c in ranked if c.source_type != "corpus"]
-    live.sort(key=lambda c: not is_rated_factcheck(c))  # stable: the 5-item cut keeps ratings
+    # Rated fact-checks first, then live news coverage, then unrated fact-checks (whose claim
+    # didn't match the post), so loose fact-check hits cannot crowd out confirming news articles.
+    live.sort(
+        key=lambda c: (
+            0
+            if is_rated_factcheck(c)
+            else (1 if c.source_type in {"news_api", "rss", "bing_news"} else 2)
+        )
+    )
     deduped = live + [c for c in ranked if c.source_type == "corpus"]
     if not deduped:
         return [], []
@@ -178,6 +204,18 @@ async def _gather_evidence(
                 source_type=cand.source_type,
             )
         )
+        if (
+            stance == "unrelated"
+            and stance_clf is not None
+            and cand.source_type in {"news_api", "rss", "bing_news"}
+            and lead_query != query
+        ):
+            stance = stance_clf.classify(
+                lead_query,
+                ev_text,
+                verdict_hint=cand.verdict_hint,
+                source_type=cand.source_type,
+            )
         if stance == "unrelated":
             continue
         # A fact-check's snippet is the claim it checked; a corpus document has no such text.
@@ -426,6 +464,9 @@ async def verify_post(
         transport=getattr(request.app.state, "gemini_transport", None),
     )
 
+    live_news_count = sum(
+        1 for c in mm_candidates if c.source_type in {"news_api", "rss", "bing_news"}
+    )
     combined = combine_branch_results(
         text_res=text_res,
         image_res=image_res,
@@ -434,6 +475,7 @@ async def verify_post(
         evidence=evidence_items,
         stale_result=stale_res,
         mm_output=mm_output,
+        live_news_count=live_news_count,
     )
 
     # Generate explanations (SHAP + Grad-CAM + localized plain-language reasons)
